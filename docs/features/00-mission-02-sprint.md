@@ -25,7 +25,7 @@ Complete the linked subtasks in dependency order. Each spec defines its own scop
 | [16 — En passant](archive/sprint-02/16-en-passant.md) | Implement en-passant state, capture, and discovered-check legality. | 12, 14 | Archived |
 | [17 — Promotion](archive/sprint-02/17-promotion.md) | Implement all promotion choices and promotion captures. | 12, 14 | Archived |
 | [18 — UCI move notation and perft](archive/sprint-02/18-uci-move-notation-and-perft.md) | Parse/format legal moves and pass required perft gates. | 14–17 | Archived |
-| [19 — Game history and draw rules](sprint-02/19-game-history-and-draw-rules.md) | Track normalized repetition identity and resolve draw conditions. | 15–18 | In progress |
+| [19 — Game history and draw rules](archive/sprint-02/19-game-history-and-draw-rules.md) | Track normalized repetition identity and resolve draw conditions. | 15–18 | Archived |
 
 ## Out of scope
 
