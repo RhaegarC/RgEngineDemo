@@ -14,6 +14,7 @@ public sealed class UciProtocol
     private Task<SearchResult>? _activeSearch;
     private long _searchGeneration;
     private bool _terminalBestmoveEmitted;
+    private TranspositionTable _transpositionTable = new(16384);
 
     public UciProtocol(UciOutput output)
     {
@@ -31,6 +32,8 @@ public sealed class UciProtocol
             case "uci":
                 _output.WriteProtocolLine("id name RgChess");
                 _output.WriteProtocolLine("id author Rhaegar Cheng");
+                _output.WriteProtocolLine("option name Hash type spin default 16 min 1 max 256");
+                _output.WriteProtocolLine("option name Clear Hash type button");
                 _output.WriteProtocolLine("uciok");
                 break;
             case "isready":
@@ -39,6 +42,7 @@ public sealed class UciProtocol
             case "ucinewgame":
                 CancelAndAbandonActiveSearch();
                 _position = PositionFactory.CreateStandardInitialPosition();
+                _transpositionTable.Clear();
                 break;
             case "position":
                 CancelAndAbandonActiveSearch();
@@ -103,7 +107,24 @@ public sealed class UciProtocol
             generation = ++_searchGeneration;
             var position = _position;
             task = Task.Run(() =>
-                IterativeDeepeningSearch.Search(position, limits, cancellation.Token));
+                IterativeDeepeningSearch.Search(
+                    position,
+                    limits,
+                    cancellation.Token,
+                    new StopwatchSearchTimeSource(),
+                    _transpositionTable,
+                    (depth, result) =>
+                    {
+                        var pv = string.Join(' ',
+                            result.PrincipalVariation.Select(UciMove.Format));
+                        var elapsedMilliseconds = result.Elapsed.TotalMilliseconds;
+                        var time = Math.Max(0, (long)Math.Round(elapsedMilliseconds));
+                        var nps = time > 0
+                            ? (long)(result.Nodes * 1000.0 / time)
+                            : 0;
+                        _output.WriteProtocolLine(
+                            $"info depth {depth} score cp {result.Score} nodes {result.Nodes} time {time} nps {nps} pv {pv}".TrimEnd());
+                    }));
             _activeSearch = task;
         }
 
@@ -237,7 +258,37 @@ public sealed class UciProtocol
         try
         {
             var setOption = UciSetOptionArguments.Parse(arguments);
-            _output.WriteDiagnostic($"Unknown option: {setOption.Name}");
+            if (setOption.Name == "Hash")
+            {
+                if (setOption.Value is null
+                    || !int.TryParse(setOption.Value, out var megabytes)
+                    || megabytes < 1
+                    || megabytes > 256)
+                {
+                    throw new FormatException("Hash value must be an integer between 1 and 256 MB.");
+                }
+
+                CancelAndAbandonActiveSearch();
+                var entryCapacity = Math.Clamp(
+                    megabytes * 1024,
+                    TranspositionTable.MinimumCapacity,
+                    TranspositionTable.MaximumCapacity);
+                _transpositionTable.Resize(entryCapacity);
+            }
+            else if (setOption.Name == "Clear Hash")
+            {
+                if (setOption.Value is not null)
+                {
+                    throw new FormatException("Clear Hash does not accept a value.");
+                }
+
+                CancelAndAbandonActiveSearch();
+                _transpositionTable.Clear();
+            }
+            else
+            {
+                _output.WriteDiagnostic($"Unknown option: {setOption.Name}");
+            }
         }
         catch (Exception exception) when (
             exception is FormatException

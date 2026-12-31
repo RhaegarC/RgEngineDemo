@@ -30,6 +30,8 @@ public sealed class UciProcessTests
             Assert.Equal(
                 "id name RgChess" + Environment.NewLine
                 + "id author Rhaegar Cheng" + Environment.NewLine
+                + "option name Hash type spin default 16 min 1 max 256" + Environment.NewLine
+                + "option name Clear Hash type button" + Environment.NewLine
                 + "uciok" + Environment.NewLine
                 + "readyok" + Environment.NewLine,
                 result.StandardOutput);
@@ -47,8 +49,7 @@ public sealed class UciProcessTests
         Assert.Equal(0, result.ExitCode);
         var lines = result.StandardOutput
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Single(lines);
-        Assert.StartsWith("bestmove ", lines[0], StringComparison.Ordinal);
+        Assert.Single(lines, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
         Assert.Equal(string.Empty, result.StandardError);
     }
 
