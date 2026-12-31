@@ -1,6 +1,6 @@
 # Feature 29 — Active search lifecycle
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 

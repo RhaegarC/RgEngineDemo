@@ -1,6 +1,6 @@
 # Mission: Sprint 3 — UCI baseline and usable search
 
-**Status:** In progress
+**Status:** Archived
 
 **Sprint:** 3
 
@@ -21,7 +21,7 @@ Deliver the first usable single-threaded chess engine. At the end of this sprint
 - [x] [Feature 26 — Material evaluation and root fallback](archive/sprint-03/26-material-evaluation-and-root-fallback.md): side-to-move-relative material evaluation and deterministic one-ply root search.
 - [x] [Feature 27 — Iterative-deepening alpha-beta](archive/sprint-03/27-iterative-deepening-alpha-beta.md): negamax alpha-beta with bounded reusable per-ply storage and maximum-ply exhaustion.
 - [x] [Feature 28 — Initial search limits](archive/sprint-03/28-initial-search-limits.md): `go depth`, `go movetime`, and `go infinite` with monotonic time and last-completed-iteration fallback.
-- [ ] [Feature 29 — Active search lifecycle](29-active-search-lifecycle.md): responsive readiness and cancellation, replacement-command isolation, and exactly one terminal `bestmove`.
+- [x] [Feature 29 — Active search lifecycle](archive/sprint-03/29-active-search-lifecycle.md): responsive readiness and cancellation, replacement-command isolation, and exactly one terminal `bestmove`.
 
 ## Out of scope
 
