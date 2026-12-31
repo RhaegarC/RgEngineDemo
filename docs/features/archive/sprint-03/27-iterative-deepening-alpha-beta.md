@@ -1,6 +1,6 @@
 # Feature 27 — Iterative-deepening alpha-beta
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
