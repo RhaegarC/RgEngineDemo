@@ -333,7 +333,7 @@ public sealed class PositionMoveTests
     }
 
     [Fact]
-    public void MakeMove_RejectsUnsupportedSpecialMovesWithoutChangingState()
+    public void MakeMove_RejectsInvalidPromotionDestinationAndPieceWithoutChangingState()
     {
         var position = CreatePosition(
             new PieceBitboards(
@@ -341,11 +341,61 @@ public sealed class PositionMoveTests
                 whiteKing: Mask("e1"),
                 blackKing: Mask("e8")));
 
-        AssertRejectedWithoutMutation(
-            position,
-            () => position.MakeMove(
-                new Move(Square.Parse("e7"), Square.Parse("e8"), promotion: PieceType.Queen)),
-            typeof(NotSupportedException));
+        AssertRejectedWithoutMutation(position, () =>
+            position.MakeMove(new Move(Square.Parse("e7"), Square.Parse("e6"), promotion: PieceType.Queen)),
+            typeof(InvalidOperationException));
+
+        AssertRejectedWithoutMutation(position, () =>
+            position.MakeMove(new Move(Square.Parse("e7"), Square.Parse("e8"), promotion: PieceType.Pawn)),
+            typeof(ArgumentOutOfRangeException));
+    }
+
+    [Theory]
+    [InlineData(true, "a7", "a8", false)]
+    [InlineData(true, "a7", "b8", true)]
+    [InlineData(false, "a2", "a1", false)]
+    [InlineData(false, "a2", "b1", true)]
+    public void Promotion_MakeAndUnmakeRestorePawnAndCapturedPiece(
+        bool white,
+        string from,
+        string to,
+        bool capture)
+    {
+        var fromSquare = Square.Parse(from);
+        var toSquare = Square.Parse(to);
+        var pieces = white
+            ? new PieceBitboards(
+                whitePawns: 1UL << fromSquare.Index,
+                whiteKing: Mask("e1"),
+                blackKing: Mask("h8"),
+                blackRooks: capture ? 1UL << toSquare.Index : 0UL)
+            : new PieceBitboards(
+                blackPawns: 1UL << fromSquare.Index,
+                blackKing: Mask("e8"),
+                whiteKing: Mask("h1"),
+                whiteRooks: capture ? 1UL << toSquare.Index : 0UL);
+        var position = CreatePosition(
+            pieces,
+            sideToMove: white ? Color.White : Color.Black,
+            halfmoveClock: 13,
+            fullmoveNumber: 6);
+        var before = Snapshot(position);
+        var move = new Move(
+            fromSquare,
+            toSquare,
+            PieceType.Queen,
+            capture ? MoveFlags.Capture : MoveFlags.None);
+
+        var undo = position.MakeMove(move);
+
+        var promotedPieces = white ? position.Pieces.WhiteQueens : position.Pieces.BlackQueens;
+        Assert.NotEqual(0UL, promotedPieces & (1UL << toSquare.Index));
+        Assert.Equal(0, position.HalfmoveClock);
+        Assert.Equal(capture ? new Piece(white ? Color.Black : Color.White, PieceType.Rook) : null,
+            undo.CapturedPiece);
+
+        position.UnmakeMove(move, undo);
+        AssertMatches(before, position);
     }
 
     [Theory]
@@ -417,7 +467,7 @@ public sealed class PositionMoveTests
         AssertRejectedWithoutMutation(
             position,
             () => position.MakeMove(new Move(Square.Parse("e2"), Square.Parse("e8"))),
-            typeof(NotSupportedException));
+            typeof(InvalidOperationException));
     }
 
     [Fact]
