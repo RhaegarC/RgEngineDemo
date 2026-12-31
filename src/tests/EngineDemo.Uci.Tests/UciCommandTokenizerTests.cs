@@ -84,4 +84,37 @@ public sealed class UciCommandTokenizerTests
             ["wtime", "300000", "btime", "290000", "winc", "200", "searchmoves", "e2e4", "d2d4"],
             parsed.Arguments);
     }
+
+    /// <summary>Setoption parsing separates an optional value from the option name.</summary>
+    [Fact]
+    public void ParseSetOptionArguments_PreservesNameAndValue()
+    {
+        var parsed = UciSetOptionArguments.Parse(
+            ["name", "Clear", "Book", "value", "false"]);
+
+        Assert.Equal("Clear Book", parsed.Name);
+        Assert.Equal("false", parsed.Value);
+    }
+
+    /// <summary>Name-only setoption syntax is valid and has no value.</summary>
+    [Fact]
+    public void ParseSetOptionArguments_AllowsMissingValue()
+    {
+        var parsed = UciSetOptionArguments.Parse(["name", "Hash"]);
+
+        Assert.Equal("Hash", parsed.Name);
+        Assert.Null(parsed.Value);
+    }
+
+    /// <summary>Malformed setoption forms are rejected explicitly.</summary>
+    [Theory]
+    [InlineData()]
+    [InlineData("value", "16")]
+    [InlineData("name")]
+    [InlineData("name", "Hash", "value")]
+    public void ParseSetOptionArguments_RejectsMalformedSyntax(params string[] arguments)
+    {
+        Assert.Throws<FormatException>(() =>
+            UciSetOptionArguments.Parse(arguments));
+    }
 }

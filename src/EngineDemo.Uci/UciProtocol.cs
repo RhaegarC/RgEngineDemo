@@ -35,6 +35,24 @@ public sealed class UciProtocol
             case "position":
                 HandlePosition(command.Arguments);
                 break;
+            case "setoption":
+                HandleSetOption(command.Arguments);
+                break;
+        }
+    }
+
+    private void HandleSetOption(IReadOnlyList<string> arguments)
+    {
+        try
+        {
+            var setOption = UciSetOptionArguments.Parse(arguments);
+            _output.WriteDiagnostic($"Unknown option: {setOption.Name}");
+        }
+        catch (Exception exception) when (
+            exception is FormatException
+            || exception is ArgumentException)
+        {
+            _output.WriteDiagnostic(exception.Message);
         }
     }
 

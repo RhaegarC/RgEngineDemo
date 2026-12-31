@@ -100,3 +100,62 @@ public sealed record UciGoArguments(IReadOnlyList<string> Arguments)
         return new UciGoArguments(Array.AsReadOnly(copy));
     }
 }
+
+public sealed record UciSetOptionArguments(string Name, string? Value)
+{
+    public static UciSetOptionArguments Parse(IReadOnlyList<string> arguments) =>
+        UciSetOptionArgumentsParser.Parse(arguments);
+}
+
+public static class UciSetOptionArgumentsParser
+{
+    public static UciSetOptionArguments Parse(IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+
+        if (arguments.Count == 0)
+        {
+            throw new FormatException("setoption requires 'name'.");
+        }
+
+        if (arguments[0] != "name")
+        {
+            throw new FormatException("Expected 'name' after setoption.");
+        }
+
+        if (arguments.Count == 1)
+        {
+            throw new FormatException("setoption requires an option name.");
+        }
+
+        var valueIndex = -1;
+        for (var index = 1; index < arguments.Count; index++)
+        {
+            if (arguments[index] == "value")
+            {
+                valueIndex = index;
+                break;
+            }
+        }
+
+        var nameEnd = valueIndex >= 0 ? valueIndex : arguments.Count;
+        if (nameEnd == 1)
+        {
+            throw new FormatException("setoption requires an option name.");
+        }
+
+        var name = string.Join(' ', arguments.Skip(1).Take(nameEnd - 1));
+        if (valueIndex < 0)
+        {
+            return new UciSetOptionArguments(name, null);
+        }
+
+        if (valueIndex == arguments.Count - 1)
+        {
+            throw new FormatException("setoption value requires a value.");
+        }
+
+        var value = string.Join(' ', arguments.Skip(valueIndex + 1));
+        return new UciSetOptionArguments(name, value);
+    }
+}
