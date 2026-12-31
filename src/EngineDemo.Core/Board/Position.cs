@@ -299,6 +299,20 @@ public sealed class Position : IEquatable<Position>
             throw new InvalidOperationException("The moved piece is not on the move destination.");
         }
 
+        if (move.Promotion.HasValue)
+        {
+            if (movingPiece != new Piece(
+                undoState.PreviousSideToMove,
+                move.Promotion.Value))
+            {
+                throw new InvalidOperationException("The promoted piece does not match the move.");
+            }
+
+            movingPiece = new Piece(
+                undoState.PreviousSideToMove,
+                PieceType.Pawn);
+        }
+
         if (TryGetPieceAt(Pieces, move.From, out _))
         {
             throw new InvalidOperationException("The move source must be empty before unmaking the move.");
@@ -419,10 +433,6 @@ public sealed class Position : IEquatable<Position>
             throw new ArgumentException("Move must be valid.", nameof(move));
         }
 
-        if (move.Promotion.HasValue)
-        {
-            throw new NotSupportedException("Promotion moves are not supported yet.");
-        }
     }
 
     private void ValidateEnPassantMove(Move move, Piece movingPawn)
@@ -458,9 +468,12 @@ public sealed class Position : IEquatable<Position>
         var fileDelta = move.To.File - move.From.File;
         var isDoublePawnPush = (move.Flags & MoveFlags.DoublePawnPush) != 0;
 
-        if (move.To.Rank == (color == Color.White ? 7 : 0))
+        var promotionRank = color == Color.White ? 7 : 0;
+        var reachesPromotionRank = move.To.Rank == promotionRank;
+        if (reachesPromotionRank != move.Promotion.HasValue)
         {
-            throw new NotSupportedException("Promotion moves are not supported yet.");
+            throw new InvalidOperationException(
+                "A pawn reaching the final rank must promote, and only a final-rank pawn may promote.");
         }
 
         if (isDoublePawnPush)
@@ -625,7 +638,10 @@ public sealed class Position : IEquatable<Position>
 
         if (reverse)
         {
-            bitboards[movingPieceIndex] &= ~toMask;
+            var promotedPieceIndex = move.Promotion.HasValue
+                ? GetPieceIndex(new Piece(movingPiece.Color, move.Promotion.Value))
+                : movingPieceIndex;
+            bitboards[promotedPieceIndex] &= ~toMask;
             bitboards[movingPieceIndex] |= fromMask;
             if (capturedPiece.HasValue)
             {
@@ -657,7 +673,10 @@ public sealed class Position : IEquatable<Position>
                 bitboards[GetPieceIndex(capturedPiece.Value)] &= ~captureMask;
             }
 
-            bitboards[movingPieceIndex] |= toMask;
+            var promotedPieceIndex = move.Promotion.HasValue
+                ? GetPieceIndex(new Piece(movingPiece.Color, move.Promotion.Value))
+                : movingPieceIndex;
+            bitboards[promotedPieceIndex] |= toMask;
             if (movingPiece.Type == PieceType.King
                 && (move.Flags & (MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
             {

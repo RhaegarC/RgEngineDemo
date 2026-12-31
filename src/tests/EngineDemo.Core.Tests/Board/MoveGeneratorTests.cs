@@ -169,7 +169,13 @@ public sealed class MoveGeneratorTests
             },
             d4Moves);
         Assert.DoesNotContain(moves, move => move.From == Square.Parse("e2"));
-        Assert.DoesNotContain(moves, move => move.From == Square.Parse("g7"));
+        Assert.Equal(
+            new[] { PieceType.Queen, PieceType.Rook, PieceType.Bishop, PieceType.Knight },
+            moves.Where(move => move.From == Square.Parse("g7"))
+                .Select(move => move.Promotion!.Value)
+                .Distinct()
+                .OrderByDescending(type => (int)type)
+                .ToArray());
     }
 
     [Fact]
@@ -503,6 +509,42 @@ public sealed class MoveGeneratorTests
     {
         Assert.Throws<ArgumentNullException>(() =>
             MoveGenerator.GenerateLegalMoves(null!, new Move[256]));
+    }
+
+    [Theory]
+    [InlineData(true, "a7", "a8", false)]
+    [InlineData(true, "a7", "b8", true)]
+    [InlineData(false, "a2", "a1", false)]
+    [InlineData(false, "a2", "b1", true)]
+    public void GeneratePseudoLegalMoves_GeneratesFourPromotions(
+        bool white,
+        string from,
+        string to,
+        bool capture)
+    {
+        var fromSquare = Square.Parse(from);
+        var toSquare = Square.Parse(to);
+        var pieces = white
+            ? new PieceBitboards(
+                whitePawns: 1UL << fromSquare.Index,
+                whiteKing: Mask("e1"),
+                blackKing: Mask("h8"),
+                blackKnights: capture ? 1UL << toSquare.Index : 0UL)
+            : new PieceBitboards(
+                blackPawns: 1UL << fromSquare.Index,
+                blackKing: Mask("e8"),
+                whiteKing: Mask("h1"),
+                whiteKnights: capture ? 1UL << toSquare.Index : 0UL);
+        var position = new Position(pieces, sideToMove: white ? Color.White : Color.Black);
+        var promotions = Generate(position)
+            .Where(move => move.From == fromSquare && move.To == toSquare)
+            .Select(move => move.Promotion)
+            .ToArray();
+
+        Assert.Contains(PieceType.Queen, promotions);
+        Assert.Contains(PieceType.Rook, promotions);
+        Assert.Contains(PieceType.Bishop, promotions);
+        Assert.Contains(PieceType.Knight, promotions);
     }
 
     private static Move[] Generate(Position position)

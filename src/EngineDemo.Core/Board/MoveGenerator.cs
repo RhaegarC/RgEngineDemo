@@ -170,7 +170,6 @@ public static class MoveGenerator
         var direction = color == Color.White ? 8 : -8;
         var startingRank = color == Color.White ? 1 : 6;
         var promotionRank = color == Color.White ? 7 : 0;
-        var promotionRankMask = 0xFFUL << (promotionRank * 8);
 
         while (pawns != 0)
         {
@@ -180,8 +179,7 @@ public static class MoveGenerator
 
             var targets = AttackGenerator.PawnAttacks(color, from)
                 & enemyOccupancy
-                & ~enemyKing
-                & ~promotionRankMask;
+                & ~enemyKing;
             var singlePushIndex = fromIndex + direction;
             if ((uint)singlePushIndex < 64)
             {
@@ -213,7 +211,30 @@ public static class MoveGenerator
                     : Math.Abs(toIndex - fromIndex) == 16
                         ? MoveFlags.DoublePawnPush
                         : MoveFlags.None;
-                AddMove(destination, ref moveCount, new Move(from, new Square(toIndex), flags: flags));
+                var targetSquare = new Square(toIndex);
+                if (toIndex / 8 == promotionRank)
+                {
+                    AddPromotionMoves(destination, ref moveCount, from, targetSquare, flags);
+                }
+                else
+                {
+                    AddMove(destination, ref moveCount, new Move(from, targetSquare, flags: flags));
+                }
+            }
+
+            if (singlePushIndex < 64
+                && singlePushIndex / 8 == promotionRank)
+            {
+                var targetMask = 1UL << singlePushIndex;
+                if ((occupied & targetMask) == 0)
+                {
+                    AddPromotionMoves(
+                        destination,
+                        ref moveCount,
+                        from,
+                        new Square(singlePushIndex),
+                        MoveFlags.None);
+                }
             }
 
             if (enPassantTarget is { } target
@@ -359,6 +380,19 @@ public static class MoveGenerator
         {
             AddMove(destination, ref moveCount, new Move(kingSquare, kingDestination, flags: flags));
         }
+    }
+
+    private static void AddPromotionMoves(
+        Span<Move> destination,
+        ref int moveCount,
+        Square from,
+        Square to,
+        MoveFlags flags)
+    {
+        AddMove(destination, ref moveCount, new Move(from, to, PieceType.Queen, flags));
+        AddMove(destination, ref moveCount, new Move(from, to, PieceType.Rook, flags));
+        AddMove(destination, ref moveCount, new Move(from, to, PieceType.Bishop, flags));
+        AddMove(destination, ref moveCount, new Move(from, to, PieceType.Knight, flags));
     }
 
     private static void AddMove(Span<Move> destination, ref int moveCount, Move move)
