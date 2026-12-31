@@ -225,16 +225,143 @@ public sealed class MoveGeneratorTests
     }
 
     [Fact]
+    public void GenerateLegalMoves_FiltersPinnedPieceMoves()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whiteRooks: Mask("e2"),
+                whiteKing: Mask("e1"),
+                blackRooks: Mask("e8"),
+                blackKing: Mask("a8")));
+
+        var moves = GenerateLegal(position);
+        var rookMoves = moves.Where(move => move.From == Square.Parse("e2")).ToArray();
+
+        Assert.Contains(rookMoves, move => move.To == Square.Parse("e3"));
+        Assert.DoesNotContain(rookMoves, move => move.To == Square.Parse("d2"));
+        Assert.DoesNotContain(rookMoves, move => move.To == Square.Parse("f2"));
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_KingMayNotMoveIntoAttack()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whiteKing: Mask("e1"),
+                blackRooks: Mask("e8"),
+                blackKing: Mask("a8")));
+
+        var moves = GenerateLegal(position);
+        var kingMoves = moves.Where(move => move.From == Square.Parse("e1")).ToArray();
+
+        Assert.DoesNotContain(kingMoves, move => move.To == Square.Parse("e2"));
+        Assert.DoesNotContain(kingMoves, move => move.To == Square.Parse("e3"));
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_DoubleCheckAllowsOnlyKingMoves()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whiteKing: Mask("e1"),
+                blackRooks: Mask("e8") | Mask("h1"),
+                blackKing: Mask("a8")));
+
+        var moves = GenerateLegal(position);
+
+        Assert.All(moves, move => Assert.Equal(Square.Parse("e1"), move.From));
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_CheckmateAndStalemateAreDistinct()
+    {
+        var checkmate = new Position(
+            new PieceBitboards(
+                whiteKing: Mask("f7"),
+                whiteQueens: Mask("g7"),
+                blackKing: Mask("h8")),
+            sideToMove: Color.Black);
+
+        var stalemate = new Position(
+            new PieceBitboards(
+                whiteKing: Mask("f7"),
+                whiteQueens: Mask("g6"),
+                blackKing: Mask("h8")),
+            sideToMove: Color.Black);
+
+        Assert.True(MoveGenerator.IsInCheck(checkmate));
+        Assert.True(MoveGenerator.IsCheckmate(checkmate));
+        Assert.False(MoveGenerator.IsStalemate(checkmate));
+        Assert.Empty(GenerateLegal(checkmate));
+
+        Assert.False(MoveGenerator.IsInCheck(stalemate));
+        Assert.False(MoveGenerator.IsCheckmate(stalemate));
+        Assert.True(MoveGenerator.IsStalemate(stalemate));
+        Assert.Empty(GenerateLegal(stalemate));
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_RestoresPositionExactlyAfterCandidateTesting()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whiteRooks: Mask("e2"),
+                whiteKing: Mask("e1"),
+                blackRooks: Mask("e8"),
+                blackKing: Mask("a8")),
+            enPassantTarget: null,
+            castlingRights: CastlingRights.None,
+            halfmoveClock: 7,
+            fullmoveNumber: 3);
+        var beforePieces = position.Pieces;
+        var beforeSide = position.SideToMove;
+        var beforeCastlingRights = position.CastlingRights;
+        var beforeEnPassant = position.EnPassantTarget;
+        var beforeHalfmove = position.HalfmoveClock;
+        var beforeFullmove = position.FullmoveNumber;
+        var beforeHash = position.Hash;
+        var beforeHistory = position.PositionHistory.ToArray();
+
+        _ = GenerateLegal(position);
+
+        Assert.Equal(beforePieces, position.Pieces);
+        Assert.Equal(beforeSide, position.SideToMove);
+        Assert.Equal(beforeCastlingRights, position.CastlingRights);
+        Assert.Equal(beforeEnPassant, position.EnPassantTarget);
+        Assert.Equal(beforeHalfmove, position.HalfmoveClock);
+        Assert.Equal(beforeFullmove, position.FullmoveNumber);
+        Assert.Equal(beforeHash, position.Hash);
+        Assert.Equal(beforeHistory, position.PositionHistory);
+        Assert.Equal(beforePieces.WhiteOccupancy, position.WhiteOccupancy);
+        Assert.Equal(beforePieces.BlackOccupancy, position.BlackOccupancy);
+        Assert.Equal(beforePieces.TotalOccupancy, position.TotalOccupancy);
+    }
+
+    [Fact]
     public void GeneratePseudoLegalMoves_RejectsNullPosition()
     {
         Assert.Throws<ArgumentNullException>(() =>
             MoveGenerator.GeneratePseudoLegalMoves(null!, new Move[1]));
     }
 
+    [Fact]
+    public void GenerateLegalMoves_RejectsNullPosition()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            MoveGenerator.GenerateLegalMoves(null!, new Move[256]));
+    }
+
     private static Move[] Generate(Position position)
     {
         var buffer = new Move[256];
         var count = MoveGenerator.GeneratePseudoLegalMoves(position, buffer);
+        return buffer[..count];
+    }
+
+    private static Move[] GenerateLegal(Position position)
+    {
+        var buffer = new Move[256];
+        var count = MoveGenerator.GenerateLegalMoves(position, buffer);
         return buffer[..count];
     }
 
