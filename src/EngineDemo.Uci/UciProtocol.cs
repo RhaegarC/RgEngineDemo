@@ -1,13 +1,19 @@
+using EngineDemo.Core.Board;
+using EngineDemo.Core.Notation;
+
 namespace EngineDemo.Uci;
 
 public sealed class UciProtocol
 {
     private readonly UciOutput _output;
+    private Position _position = PositionFactory.CreateStandardInitialPosition();
 
     public UciProtocol(UciOutput output)
     {
         _output = output ?? throw new ArgumentNullException(nameof(output));
     }
+
+    public Position CurrentPosition => _position;
 
     public void Handle(UciCommand command)
     {
@@ -23,6 +29,38 @@ public sealed class UciProtocol
             case "isready":
                 _output.WriteProtocolLine("readyok");
                 break;
+            case "ucinewgame":
+                _position = PositionFactory.CreateStandardInitialPosition();
+                break;
+            case "position":
+                HandlePosition(command.Arguments);
+                break;
+        }
+    }
+
+    private void HandlePosition(IReadOnlyList<string> arguments)
+    {
+        try
+        {
+            var positionArguments = UciPositionArguments.Parse(arguments);
+            var candidate = positionArguments.IsFen
+                ? FenParser.Parse(string.Join(' ', positionArguments.FenFields))
+                : PositionFactory.CreateStandardInitialPosition();
+
+            foreach (var moveText in positionArguments.Moves)
+            {
+                var move = UciMove.Parse(candidate, moveText);
+                candidate.MakeMove(move);
+            }
+
+            _position = candidate;
+        }
+        catch (Exception exception) when (
+            exception is FormatException
+            || exception is ArgumentException
+            || exception is InvalidOperationException)
+        {
+            _output.WriteDiagnostic(exception.Message);
         }
     }
 }

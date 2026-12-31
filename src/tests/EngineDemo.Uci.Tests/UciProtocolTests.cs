@@ -1,10 +1,114 @@
 using EngineDemo.Uci;
+using EngineDemo.Core.Board;
 
 namespace EngineDemo.Uci.Tests;
 
 /// <summary>Tests UCI handshake and readiness responses.</summary>
 public sealed class UciProtocolTests
 {
+    private static Position GetCurrentPosition(UciProtocol handler)
+    {
+        return handler.CurrentPosition;
+    }
+
+    /// <summary>Start position and a legal move sequence replace the active position.</summary>
+    [Fact]
+    public void Handle_PositionStartposWithMovesUpdatesActivePosition()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("position startpos moves e2e4 e7e5 g1f3")!);
+
+        var position = GetCurrentPosition(handler);
+        Assert.Equal(Color.Black, position.SideToMove);
+        Assert.Equal("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2",
+            FenSerializer.Serialize(position));
+        Assert.Equal(string.Empty, protocol.ToString());
+        Assert.Equal(string.Empty, diagnostics.ToString());
+    }
+
+    /// <summary>A six-field FEN position is accepted without moves.</summary>
+    [Fact]
+    public void Handle_PositionFenUpdatesActivePosition()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse(
+            "position fen 8/8/8/8/8/8/1k6/K7 b - - 7 19")!);
+
+        var position = GetCurrentPosition(handler);
+        Assert.Equal(Color.Black, position.SideToMove);
+        Assert.Equal(7, position.HalfmoveClock);
+        Assert.Equal(19, position.FullmoveNumber);
+        Assert.Equal("8/8/8/8/8/8/1k6/K7 b - - 7 19",
+            FenSerializer.Serialize(position));
+        Assert.Equal(string.Empty, diagnostics.ToString());
+    }
+
+    /// <summary>An invalid move sequence never partially replaces the prior position.</summary>
+    [Fact]
+    public void Handle_PositionInvalidMoveSequencePreservesPriorPosition()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("position startpos")!);
+        var originalFen = FenSerializer.Serialize(GetCurrentPosition(handler));
+
+        handler.Handle(UciCommandTokenizer.Parse("position startpos moves e2e4 e2e5")!);
+
+        Assert.Equal(originalFen, FenSerializer.Serialize(GetCurrentPosition(handler)));
+        Assert.Contains("not legal", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, protocol.ToString());
+    }
+
+    /// <summary>Malformed FEN is diagnosed and leaves the prior position unchanged.</summary>
+    [Fact]
+    public void Handle_PositionMalformedFenPreservesPriorPosition()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("position startpos")!);
+        var originalFen = FenSerializer.Serialize(GetCurrentPosition(handler));
+
+        handler.Handle(UciCommandTokenizer.Parse(
+            "position fen not-a-fen w - - 0 1")!);
+
+        Assert.Equal(originalFen, FenSerializer.Serialize(GetCurrentPosition(handler)));
+        Assert.Contains("Invalid FEN", diagnostics.ToString(), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, protocol.ToString());
+    }
+
+    /// <summary>Ucinewgame resets position and game state to the standard initial position.</summary>
+    [Fact]
+    public void Handle_UcinewgameResetsCurrentPosition()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("position startpos moves e2e4")!);
+        handler.Handle(UciCommandTokenizer.Parse("ucinewgame")!);
+
+        Assert.Equal(
+            FenSerializer.Serialize(PositionFactory.CreateStandardInitialPosition()),
+            FenSerializer.Serialize(GetCurrentPosition(handler)));
+        Assert.Equal(string.Empty, protocol.ToString());
+        Assert.Equal(string.Empty, diagnostics.ToString());
+    }
+
     /// <summary>Handshake emits identity followed by exactly one uciok.</summary>
     [Fact]
     public void Run_UciCommandEmitsExactHandshakeOutput()
