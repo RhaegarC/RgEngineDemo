@@ -12,16 +12,16 @@ Deliver the first usable single-threaded chess engine. At the end of this sprint
 
 ## Subtasks
 
-- [ ] Implement line-oriented UCI input, whitespace tokenization, variable-length position/go arguments, and atomic output writes.
-- [ ] Implement `uci`, identity output, `isready`, and supported-option declarations without non-protocol stdout.
-- [ ] Implement `ucinewgame`, `position startpos`, and six-field FEN position setup with legal move replay and transactional replacement.
-- [ ] Implement `setoption` syntax validation and stderr diagnostics for unknown or unsupported options.
-- [ ] Implement clean `quit` handling and a child-process integration-test harness with redirected standard streams.
-- [ ] Define immutable `SearchLimits` and `SearchResult`; keep Core search independent of console and UCI formatting.
-- [ ] Add side-to-move-relative material evaluation, a legal root fallback, and deterministic one-ply root search.
-- [ ] Implement iterative-deepening negamax alpha-beta, with bounded reusable per-ply storage and surfaced maximum-ply exhaustion.
-- [ ] Support `go depth`, `go movetime`, and `go infinite` using monotonic time, bounded cancellation checks, and last-completed-iteration fallback.
-- [ ] Integrate a single active search with responsive `isready`, `stop`, replacement-command cancellation, and exactly one terminal `bestmove`.
+- [ ] [Feature 20 — UCI transport and output](20-uci-transport-and-output.md): line-oriented input, whitespace tokenization, variable-length arguments, and atomic stdout writes.
+- [ ] [Feature 21 — UCI handshake and identity](21-uci-handshake-and-identity.md): `uci`, `isready`, and supported-option declarations without non-protocol stdout.
+- [ ] [Feature 22 — Position command lifecycle](22-position-command-lifecycle.md): `ucinewgame`, `position startpos`, and transactional six-field FEN setup with legal move replay.
+- [ ] [Feature 23 — Options and diagnostics](23-options-and-diagnostics.md): `setoption` syntax validation and stderr diagnostics for unsupported options.
+- [ ] [Feature 24 — Process lifecycle test harness](24-process-lifecycle-test-harness.md): clean `quit` handling and child-process tests with redirected standard streams.
+- [ ] [Feature 25 — Search contracts](25-search-contracts.md): immutable `SearchLimits` and `SearchResult`; keep Core independent of UCI formatting and console I/O.
+- [ ] [Feature 26 — Material evaluation and root fallback](26-material-evaluation-and-root-fallback.md): side-to-move-relative material evaluation and deterministic one-ply root search.
+- [ ] [Feature 27 — Iterative-deepening alpha-beta](27-iterative-deepening-alpha-beta.md): negamax alpha-beta with bounded reusable per-ply storage and maximum-ply exhaustion.
+- [ ] [Feature 28 — Initial search limits](28-initial-search-limits.md): `go depth`, `go movetime`, and `go infinite` with monotonic time and last-completed-iteration fallback.
+- [ ] [Feature 29 — Active search lifecycle](29-active-search-lifecycle.md): responsive readiness and cancellation, replacement-command isolation, and exactly one terminal `bestmove`.
 
 ## Out of scope
 
