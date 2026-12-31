@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Threading;
 using EngineDemo.Core.Board;
 
@@ -28,22 +27,43 @@ public sealed class IterativeDeepeningSearch
         SearchLimits limits,
         CancellationToken cancellationToken)
     {
+        return Search(
+            position,
+            limits,
+            cancellationToken,
+            new StopwatchSearchTimeSource());
+    }
+
+    public static SearchResult Search(
+        Position position,
+        SearchLimits limits,
+        CancellationToken cancellationToken,
+        ISearchTimeSource timeSource)
+    {
         ArgumentNullException.ThrowIfNull(position);
         ArgumentNullException.ThrowIfNull(limits);
-        if (limits.Type != SearchLimitType.Depth || limits.Depth is null)
+        ArgumentNullException.ThrowIfNull(timeSource);
+
+        if (limits.Type == SearchLimitType.Depth && limits.Depth is null)
         {
             throw new ArgumentException(
                 "Iterative deepening requires an explicit positive depth limit.",
                 nameof(limits));
         }
 
-        var requestedDepth = limits.Depth.Value;
+        var requestedDepth = limits.Type switch
+        {
+            SearchLimitType.Depth => limits.Depth!.Value,
+            SearchLimitType.MoveTime => MaximumPly,
+            SearchLimitType.Infinite => MaximumPly,
+            _ => throw new ArgumentOutOfRangeException(nameof(limits), limits.Type, "Unsupported search limit.")
+        };
         if (requestedDepth > MaximumPly)
         {
             throw new MaximumPlyExceededException(requestedDepth, MaximumPly);
         }
 
-        var started = Stopwatch.GetTimestamp();
+        var started = timeSource.GetTimestamp();
         Span<Move> rootMoves = stackalloc Move[MovesPerPly];
         var rootMoveCount = MoveGenerator.GenerateLegalMoves(position, rootMoves);
         if (rootMoveCount == 0)
@@ -52,7 +72,7 @@ public sealed class IterativeDeepeningSearch
                 score: 0,
                 completedDepth: 0,
                 nodes: 1,
-                Stopwatch.GetElapsedTime(started));
+                timeSource.GetElapsedTime(started));
         }
 
         var fallback = rootMoves[0];
@@ -64,7 +84,7 @@ public sealed class IterativeDeepeningSearch
                 completedDepth: 0,
                 principalVariation: [fallback],
                 nodes: 1,
-                Stopwatch.GetElapsedTime(started));
+                timeSource.GetElapsedTime(started));
         }
 
         var moveStorage = new Move[MaximumPly * MovesPerPly];
@@ -75,9 +95,27 @@ public sealed class IterativeDeepeningSearch
         var lastCompletedDepth = 0;
         long nodes = 0;
 
-        for (var depth = 1; depth <= requestedDepth; depth++)
+        for (var depth = 1; ; depth++)
         {
+            if (depth > requestedDepth)
+            {
+                if (limits.IsInfinite)
+                {
+                    depth = MaximumPly;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
             if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (limits.Type == SearchLimitType.MoveTime
+                && timeSource.GetElapsedTime(started) >= limits.MoveTime!.Value)
             {
                 break;
             }
@@ -92,6 +130,12 @@ public sealed class IterativeDeepeningSearch
                 ref nodes);
 
             if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (limits.Type == SearchLimitType.MoveTime
+                && timeSource.GetElapsedTime(started) >= limits.MoveTime!.Value)
             {
                 break;
             }
@@ -128,7 +172,7 @@ public sealed class IterativeDeepeningSearch
             lastCompletedDepth,
             pv,
             nodes,
-            Stopwatch.GetElapsedTime(started));
+            timeSource.GetElapsedTime(started));
     }
 
     private readonly record struct IterationResult(Move Move, int Score);
