@@ -172,6 +172,11 @@ public sealed class Position : IEquatable<Position>
             throw new InvalidOperationException("The move source must contain a piece of the side to move.");
         }
 
+        if ((move.Flags & (MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
+        {
+            ValidateCastlingMove(move, movingPiece);
+        }
+
         var hasCapturedPiece = TryGetPieceAt(Pieces, move.To, out var destinationPiece);
         if (hasCapturedPiece && destinationPiece.Color == movingPiece.Color)
         {
@@ -376,9 +381,9 @@ public sealed class Position : IEquatable<Position>
         }
 
         if (move.Promotion.HasValue
-            || (move.Flags & (MoveFlags.EnPassant | MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
+            || (move.Flags & MoveFlags.EnPassant) != 0)
         {
-            throw new NotSupportedException("Castling, en-passant, and promotion moves are not supported yet.");
+            throw new NotSupportedException("En-passant and promotion moves are not supported yet.");
         }
     }
 
@@ -427,6 +432,106 @@ public sealed class Position : IEquatable<Position>
         }
     }
 
+    private void ValidateCastlingMove(Move move, Piece movingPiece)
+    {
+        if (movingPiece.Type != PieceType.King)
+        {
+            throw new InvalidOperationException("Only a king can castle.");
+        }
+
+        var isKingSide = (move.Flags & MoveFlags.KingSideCastle) != 0;
+        var isQueenSide = (move.Flags & MoveFlags.QueenSideCastle) != 0;
+        if (isKingSide == isQueenSide)
+        {
+            throw new InvalidOperationException("A castling move must specify exactly one castle side.");
+        }
+
+        var rank = movingPiece.Color == Color.White ? 0 : 7;
+        var kingSquare = new Square(rank * 8 + 4);
+        var rookSquare = new Square(rank * 8 + (isKingSide ? 7 : 0));
+        var transitSquare = new Square(rank * 8 + (isKingSide ? 5 : 3));
+        var destinationSquare = new Square(rank * 8 + (isKingSide ? 6 : 2));
+        var requiredRight = (movingPiece.Color, isKingSide) switch
+        {
+            (Color.White, true) => CastlingRights.WhiteKingSide,
+            (Color.White, false) => CastlingRights.WhiteQueenSide,
+            (Color.Black, true) => CastlingRights.BlackKingSide,
+            (Color.Black, false) => CastlingRights.BlackQueenSide,
+            _ => throw new InvalidOperationException("Invalid castling color.")
+        };
+
+        if (move.From != kingSquare || move.To != destinationSquare)
+        {
+            throw new InvalidOperationException("A castling move must use the king's home and destination squares.");
+        }
+
+        if ((CastlingRights & requiredRight) == CastlingRights.None)
+        {
+            throw new InvalidOperationException("The required castling right is missing.");
+        }
+
+        if (!TryGetPieceAt(Pieces, rookSquare, out var rook)
+            || rook != new Piece(movingPiece.Color, PieceType.Rook))
+        {
+            throw new InvalidOperationException("The castling rook is missing or misplaced.");
+        }
+
+        var emptyMask = isKingSide
+            ? (rank == 0 ? 1UL << 5 | 1UL << 6 : 1UL << 61 | 1UL << 62)
+            : (rank == 0 ? 1UL << 1 | 1UL << 2 | 1UL << 3 : 1UL << 57 | 1UL << 58 | 1UL << 59);
+        if ((TotalOccupancy & emptyMask) != 0)
+        {
+            throw new InvalidOperationException("The castling path is blocked.");
+        }
+
+        var attackingColor = movingPiece.Color == Color.White ? Color.Black : Color.White;
+        if (AttackGenerator.IsSquareAttacked(this, kingSquare, attackingColor)
+            || AttackGenerator.IsSquareAttacked(this, transitSquare, attackingColor))
+        {
+            throw new InvalidOperationException("The king cannot castle through or out of check.");
+        }
+
+        var transitPieces = ApplyMoveToPieces(
+            Pieces,
+            movingPiece,
+            new Move(kingSquare, transitSquare),
+            capturedPiece: null);
+        var transitPosition = new Position(
+            transitPieces,
+            SideToMove,
+            CastlingRights,
+            EnPassantTarget,
+            HalfmoveClock,
+            FullmoveNumber);
+        if (AttackGenerator.IsSquareAttacked(transitPosition, transitSquare, attackingColor))
+        {
+            throw new InvalidOperationException("The king cannot castle through check.");
+        }
+
+        var destinationPieces = ApplyMoveToPieces(
+            transitPieces,
+            movingPiece,
+            new Move(transitSquare, destinationSquare),
+            capturedPiece: null);
+        var rookDestination = new Square(rank * 8 + (isKingSide ? 5 : 3));
+        destinationPieces = ApplyMoveToPieces(
+            destinationPieces,
+            new Piece(movingPiece.Color, PieceType.Rook),
+            new Move(rookSquare, rookDestination),
+            capturedPiece: null);
+        var destinationPosition = new Position(
+            destinationPieces,
+            SideToMove,
+            CastlingRights,
+            EnPassantTarget,
+            HalfmoveClock,
+            FullmoveNumber);
+        if (AttackGenerator.IsSquareAttacked(destinationPosition, destinationSquare, attackingColor))
+        {
+            throw new InvalidOperationException("The king cannot castle into check.");
+        }
+    }
+
     private static PieceBitboards ApplyMoveToPieces(
         PieceBitboards pieces,
         Piece movingPiece,
@@ -461,6 +566,17 @@ public sealed class Position : IEquatable<Position>
             {
                 bitboards[GetPieceIndex(capturedPiece.Value)] |= toMask;
             }
+            if (movingPiece.Type == PieceType.King
+                && (move.Flags & (MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
+            {
+                var rank = movingPiece.Color == Color.White ? 0 : 7;
+                var isKingSide = (move.Flags & MoveFlags.KingSideCastle) != 0;
+                var rookHome = new Square(rank * 8 + (isKingSide ? 7 : 0));
+                var rookDestination = new Square(rank * 8 + (isKingSide ? 5 : 3));
+                var rookIndex = GetPieceIndex(new Piece(movingPiece.Color, PieceType.Rook));
+                bitboards[rookIndex] &= ~(1UL << rookDestination.Index);
+                bitboards[rookIndex] |= 1UL << rookHome.Index;
+            }
         }
         else
         {
@@ -471,6 +587,17 @@ public sealed class Position : IEquatable<Position>
             }
 
             bitboards[movingPieceIndex] |= toMask;
+            if (movingPiece.Type == PieceType.King
+                && (move.Flags & (MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
+            {
+                var rank = movingPiece.Color == Color.White ? 0 : 7;
+                var isKingSide = (move.Flags & MoveFlags.KingSideCastle) != 0;
+                var rookHome = new Square(rank * 8 + (isKingSide ? 7 : 0));
+                var rookDestination = new Square(rank * 8 + (isKingSide ? 5 : 3));
+                var rookIndex = GetPieceIndex(new Piece(movingPiece.Color, PieceType.Rook));
+                bitboards[rookIndex] &= ~(1UL << rookHome.Index);
+                bitboards[rookIndex] |= 1UL << rookDestination.Index;
+            }
         }
 
         return new PieceBitboards(

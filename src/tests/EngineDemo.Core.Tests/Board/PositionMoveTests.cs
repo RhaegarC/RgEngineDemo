@@ -293,11 +293,6 @@ public sealed class PositionMoveTests
         AssertRejectedWithoutMutation(
             position,
             () => position.MakeMove(
-                new Move(Square.Parse("e1"), Square.Parse("g1"), flags: MoveFlags.KingSideCastle)),
-            typeof(NotSupportedException));
-        AssertRejectedWithoutMutation(
-            position,
-            () => position.MakeMove(
                 new Move(
                     Square.Parse("e5"),
                     Square.Parse("d6"),
@@ -308,6 +303,54 @@ public sealed class PositionMoveTests
             () => position.MakeMove(
                 new Move(Square.Parse("e7"), Square.Parse("e8"), promotion: PieceType.Queen)),
             typeof(NotSupportedException));
+    }
+
+    [Theory]
+    [InlineData(true, "e1", "h1", "g1", "f1", CastlingRights.WhiteKingSide)]
+    [InlineData(true, "e1", "a1", "c1", "d1", CastlingRights.WhiteQueenSide)]
+    [InlineData(false, "e8", "h8", "g8", "f8", CastlingRights.BlackKingSide)]
+    [InlineData(false, "e8", "a8", "c8", "d8", CastlingRights.BlackQueenSide)]
+    public void Castling_MoveAndUnmakeRestorePiecePlacementRightsAndState(
+        bool white,
+        string kingSquare,
+        string rookSquare,
+        string kingDestination,
+        string rookDestination,
+        CastlingRights right)
+    {
+        var king = Square.Parse(kingSquare);
+        var rook = Square.Parse(rookSquare);
+        var pieces = white
+            ? new PieceBitboards(
+                whiteKing: 1UL << king.Index,
+                whiteRooks: 1UL << rook.Index,
+                blackKing: Mask("h8"))
+            : new PieceBitboards(
+                blackKing: 1UL << king.Index,
+                blackRooks: 1UL << rook.Index,
+                whiteKing: Mask("h1"));
+        var position = CreatePosition(pieces, sideToMove: white ? Color.White : Color.Black,
+            castlingRights: right, halfmoveClock: 9, fullmoveNumber: 4);
+        var before = Snapshot(position);
+        var move = new Move(
+            king,
+            Square.Parse(kingDestination),
+            flags: kingDestination is "g1" or "g8"
+                ? MoveFlags.KingSideCastle
+                : MoveFlags.QueenSideCastle);
+
+        var undo = position.MakeMove(move);
+
+        var movedKing = white ? position.Pieces.WhiteKing : position.Pieces.BlackKing;
+        var movedRooks = white ? position.Pieces.WhiteRooks : position.Pieces.BlackRooks;
+        Assert.Equal(0UL, movedKing & (1UL << king.Index));
+        Assert.NotEqual(0UL, movedKing & (1UL << Square.Parse(kingDestination).Index));
+        Assert.NotEqual(0UL, movedRooks & (1UL << Square.Parse(rookDestination).Index));
+        Assert.Equal(CastlingRights.None, position.CastlingRights & right);
+
+        position.UnmakeMove(move, undo);
+
+        AssertMatches(before, position);
     }
 
     [Fact]

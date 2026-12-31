@@ -337,6 +337,91 @@ public sealed class MoveGeneratorTests
         Assert.Equal(beforePieces.TotalOccupancy, position.TotalOccupancy);
     }
 
+    [Theory]
+    [InlineData(Color.White, "e1", "h1", "g1", CastlingRights.WhiteKingSide)]
+    [InlineData(Color.White, "e1", "a1", "c1", CastlingRights.WhiteQueenSide)]
+    [InlineData(Color.Black, "e8", "h8", "g8", CastlingRights.BlackKingSide)]
+    [InlineData(Color.Black, "e8", "a8", "c8", CastlingRights.BlackQueenSide)]
+    public void GenerateLegalMoves_GeneratesAvailableCastles(
+        Color side,
+        string kingSquare,
+        string rookSquare,
+        string kingDestination,
+        CastlingRights right)
+    {
+        var king = Square.Parse(kingSquare);
+        var rook = Square.Parse(rookSquare);
+        var pieces = side == Color.White
+            ? new PieceBitboards(
+                whiteKing: 1UL << king.Index,
+                whiteRooks: 1UL << rook.Index,
+                blackKing: Mask("h8"))
+            : new PieceBitboards(
+                blackKing: 1UL << king.Index,
+                blackRooks: 1UL << rook.Index,
+                whiteKing: Mask("h1"));
+        var position = new Position(pieces, sideToMove: side, castlingRights: right);
+        var moveFlags = kingDestination == "g1" || kingDestination == "g8"
+            ? MoveFlags.KingSideCastle
+            : MoveFlags.QueenSideCastle;
+
+        var moves = GenerateLegal(position);
+
+        Assert.Contains(moves, move =>
+            move.From == king
+            && move.To == Square.Parse(kingDestination)
+            && move.Flags == moveFlags);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, true, false)]
+    public void GenerateLegalMoves_RejectsCastlingForMissingRightBlockingOrAttack(
+        bool missingRight,
+        bool blocked,
+        bool startAndTransitAttacked,
+        bool shouldCastle)
+    {
+        var pieces = new PieceBitboards(
+            whiteKing: Mask("e1"),
+            whiteRooks: Mask("h1"),
+            blackRooks: blocked ? Mask("f1") | Mask("a8") : Mask("a8"),
+            blackKing: Mask("h8"));
+        var rights = missingRight ? CastlingRights.None : CastlingRights.WhiteKingSide;
+        if (startAndTransitAttacked)
+        {
+            pieces = new PieceBitboards(
+                whiteKing: Mask("e1"),
+                whiteRooks: Mask("h1"),
+                blackRooks: Mask("e8") | Mask("f8"),
+                blackKing: Mask("h8"));
+        }
+        var position = new Position(pieces, castlingRights: rights);
+
+        var canCastle = GenerateLegal(position).Any(move =>
+            move.Flags == MoveFlags.KingSideCastle);
+
+        Assert.Equal(shouldCastle, canCastle);
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_AttackedRookPathDoesNotPreventCastling()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whiteKing: Mask("e1"),
+                whiteRooks: Mask("h1"),
+                blackRooks: Mask("h8"),
+                blackKing: Mask("a8")),
+            castlingRights: CastlingRights.WhiteKingSide);
+
+        var moves = GenerateLegal(position);
+
+        Assert.Contains(moves, move => move.Flags == MoveFlags.KingSideCastle);
+    }
+
     [Fact]
     public void GeneratePseudoLegalMoves_RejectsNullPosition()
     {
