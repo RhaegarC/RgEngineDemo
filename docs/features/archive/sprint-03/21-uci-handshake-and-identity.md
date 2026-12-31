@@ -1,6 +1,6 @@
 # Feature 21 — UCI handshake and identity
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
