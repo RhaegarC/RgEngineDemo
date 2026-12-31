@@ -1,6 +1,6 @@
 # Feature 24 — Process lifecycle test harness
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
