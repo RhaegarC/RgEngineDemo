@@ -6,6 +6,20 @@ namespace EngineDemo.Uci.Tests;
 /// <summary>Tests UCI handshake and readiness responses.</summary>
 public sealed class UciProtocolTests
 {
+    [Fact]
+    public void Handle_HashResizeAndClearAreAccepted()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("setoption name Hash value 32")!);
+        handler.Handle(UciCommandTokenizer.Parse("setoption name Clear Hash")!);
+
+        Assert.Equal(string.Empty, protocol.ToString());
+        Assert.Equal(string.Empty, diagnostics.ToString());
+    }
     /// <summary>Stop after a finite search emits exactly one legal bestmove.</summary>
     [Fact]
     public async Task Handle_StopAfterDepthSearchEmitsOneTerminalBestmove()
@@ -21,9 +35,8 @@ public sealed class UciProtocolTests
 
         var lines = protocol.ToString()
             .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Single(lines);
-        Assert.StartsWith("bestmove ", lines[0], StringComparison.Ordinal);
-        Assert.Equal(1, lines.Count(line => line.StartsWith("bestmove ", StringComparison.Ordinal)));
+        Assert.Contains(lines, line => line.StartsWith("info depth ", StringComparison.Ordinal));
+        Assert.Single(lines, line => line.StartsWith("bestmove ", StringComparison.Ordinal));
     }
 
     /// <summary>Stop cancels an infinite search and emits one fallback bestmove.</summary>
@@ -111,7 +124,7 @@ public sealed class UciProtocolTests
         handler.Handle(UciCommandTokenizer.Parse("position startpos moves e2e4")!);
         var originalFen = FenSerializer.Serialize(handler.CurrentPosition);
 
-        handler.Handle(UciCommandTokenizer.Parse("setoption name Hash value 16")!);
+        handler.Handle(UciCommandTokenizer.Parse("setoption name UnknownOption value 16")!);
 
         Assert.Equal(originalFen, FenSerializer.Serialize(handler.CurrentPosition));
         Assert.Contains("Unknown option", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -264,7 +277,12 @@ public sealed class UciProtocolTests
         UciTransport.Run(input, output, handler.Handle);
 
         Assert.Equal(
-            string.Join(Environment.NewLine, "id name RgChess", "id author Rhaegar Cheng", "uciok") + Environment.NewLine,
+            string.Join(Environment.NewLine,
+                "id name RgChess",
+                "id author Rhaegar Cheng",
+                "option name Hash type spin default 16 min 1 max 256",
+                "option name Clear Hash type button",
+                "uciok") + Environment.NewLine,
             protocol.ToString());
         Assert.Equal(string.Empty, diagnostics.ToString());
     }

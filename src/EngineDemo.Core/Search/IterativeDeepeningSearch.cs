@@ -40,9 +40,27 @@ public sealed class IterativeDeepeningSearch
         CancellationToken cancellationToken,
         ISearchTimeSource timeSource)
     {
+        return Search(
+            position,
+            limits,
+            cancellationToken,
+            timeSource,
+            new TranspositionTable(16384),
+            null);
+    }
+
+    public static SearchResult Search(
+        Position position,
+        SearchLimits limits,
+        CancellationToken cancellationToken,
+        ISearchTimeSource timeSource,
+        TranspositionTable transpositionTable,
+        Action<int, SearchResult>? completedIteration)
+    {
         ArgumentNullException.ThrowIfNull(position);
         ArgumentNullException.ThrowIfNull(limits);
         ArgumentNullException.ThrowIfNull(timeSource);
+        ArgumentNullException.ThrowIfNull(transpositionTable);
 
         if (limits.Type == SearchLimitType.Depth && limits.Depth is null)
         {
@@ -127,6 +145,7 @@ public sealed class IterativeDeepeningSearch
                 moveStorage,
                 undoStorage,
                 principalVariation,
+                transpositionTable,
                 ref nodes);
 
             if (cancellationToken.IsCancellationRequested)
@@ -143,6 +162,26 @@ public sealed class IterativeDeepeningSearch
             lastCompletedMove = iterationResult.Move;
             lastCompletedScore = iterationResult.Score;
             lastCompletedDepth = depth;
+
+            if (completedIteration is not null)
+            {
+                var iterationPvCount = Math.Min(depth, principalVariation.Length);
+                var iterationPv = new Move[iterationPvCount];
+                for (var index = 0; index < iterationPvCount; index++)
+                {
+                    iterationPv[index] = principalVariation[index];
+                }
+
+                completedIteration(
+                    depth,
+                    new SearchResult(
+                        iterationResult.Move,
+                        iterationResult.Score,
+                        depth,
+                        iterationPv,
+                        nodes,
+                        timeSource.GetElapsedTime(started)));
+            }
         }
 
         var resultMove = lastCompletedMove ?? fallback;
@@ -184,21 +223,24 @@ public sealed class IterativeDeepeningSearch
         Move[] moveStorage,
         UndoState[] undoStorage,
         Move[] principalVariation,
+        TranspositionTable transpositionTable,
         ref long nodes)
     {
         Span<Move> rootMoves = moveStorage.AsSpan(0, MovesPerPly);
         var rootMoveCount = MoveGenerator.GenerateLegalMoves(position, rootMoves);
-        var bestMove = rootMoves[0];
+        var rootMoveArray = rootMoves[..rootMoveCount].ToArray();
+        var orderedMoves = SearchMoveOrdering.Order(rootMoveArray, principalVariation[0]);
+        var bestMove = orderedMoves[0];
         var bestScore = int.MinValue;
 
-        for (var index = 0; index < rootMoveCount; index++)
+        for (var index = 0; index < orderedMoves.Length; index++)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 break;
             }
 
-            var move = rootMoves[index];
+            var move = orderedMoves[index];
             undoStorage[0] = position.MakeMove(move);
             nodes++;
             var score = -Negamax(
@@ -211,6 +253,7 @@ public sealed class IterativeDeepeningSearch
                 moveStorage,
                 undoStorage,
                 principalVariation,
+                transpositionTable,
                 ref nodes);
             position.UnmakeMove(move, undoStorage[0]);
 
@@ -235,6 +278,7 @@ public sealed class IterativeDeepeningSearch
         Move[] moveStorage,
         UndoState[] undoStorage,
         Move[] principalVariation,
+        TranspositionTable transpositionTable,
         ref long nodes)
     {
         if (cancellationToken.IsCancellationRequested)
@@ -261,22 +305,58 @@ public sealed class IterativeDeepeningSearch
 
         if (remainingDepth <= 0)
         {
-            return MaterialEvaluation.Evaluate(position);
+            return QuiescenceSearch.Search(
+                position,
+                alpha,
+                beta,
+                0,
+                cancellationToken);
+        }
+
+        if (transpositionTable.TryGet(
+                position.Hash,
+                remainingDepth,
+                position.HalfmoveClock,
+                out var entry))
+        {
+            if (entry.Bound == TranspositionBound.Exact)
+            {
+                return entry.Score;
+            }
+
+            if (entry.Bound == TranspositionBound.Lower)
+            {
+                alpha = Math.Max(alpha, entry.Score);
+            }
+            else
+            {
+                beta = Math.Min(beta, entry.Score);
+            }
+
+            if (alpha >= beta)
+            {
+                return entry.Score;
+            }
         }
 
         var storageOffset = ply * MovesPerPly;
         Span<Move> moves = moveStorage.AsSpan(storageOffset, MovesPerPly);
         var moveCount = MoveGenerator.GenerateLegalMoves(position, moves);
+        var moveArray = moves[..moveCount].ToArray();
+        var orderedMoves = SearchMoveOrdering.Order(
+            moveArray,
+            entry.BestMove);
         var bestScore = int.MinValue;
+        var originalAlpha = alpha;
 
-        for (var index = 0; index < moveCount; index++)
+        for (var index = 0; index < orderedMoves.Length; index++)
         {
             if (cancellationToken.IsCancellationRequested)
             {
                 break;
             }
 
-            var move = moves[index];
+            var move = orderedMoves[index];
             undoStorage[ply] = position.MakeMove(move);
             var score = -Negamax(
                 position,
@@ -288,6 +368,7 @@ public sealed class IterativeDeepeningSearch
                 moveStorage,
                 undoStorage,
                 principalVariation,
+                transpositionTable,
                 ref nodes);
             position.UnmakeMove(move, undoStorage[ply]);
 
@@ -310,6 +391,19 @@ public sealed class IterativeDeepeningSearch
                 break;
             }
         }
+
+        var bound = bestScore <= originalAlpha
+            ? TranspositionBound.Upper
+            : bestScore >= beta
+                ? TranspositionBound.Lower
+                : TranspositionBound.Exact;
+        transpositionTable.Store(
+            position.Hash,
+            remainingDepth,
+            MateScoreNormalization.FromRoot(bestScore, ply),
+            bound,
+            principalVariation[ply].IsValid ? principalVariation[ply] : null,
+            position.HalfmoveClock);
 
         return bestScore;
     }
