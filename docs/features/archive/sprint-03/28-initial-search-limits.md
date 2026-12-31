@@ -1,6 +1,6 @@
 # Feature 28 — Initial search limits
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
