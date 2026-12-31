@@ -1,6 +1,6 @@
 # Feature 25 — Search contracts
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
