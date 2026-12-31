@@ -1,3 +1,6 @@
+using System.Globalization;
+using EngineDemo.Core.Search;
+
 namespace EngineDemo.Uci;
 
 public sealed record UciCommand(string Command, IReadOnlyList<string> Arguments);
@@ -98,6 +101,56 @@ public sealed record UciGoArguments(IReadOnlyList<string> Arguments)
         }
 
         return new UciGoArguments(Array.AsReadOnly(copy));
+    }
+
+    public SearchLimits ParseSearchLimits()
+    {
+        if (Arguments.Count == 0)
+        {
+            throw new FormatException("go requires one supported limit.");
+        }
+
+        if (Arguments.Count == 1 && Arguments[0] == "infinite")
+        {
+            return SearchLimits.Infinite();
+        }
+
+        if (Arguments.Count != 2)
+        {
+            throw new FormatException("go supports only one depth, movetime, or infinite limit.");
+        }
+
+        if (Arguments[0] == "depth")
+        {
+            if (!int.TryParse(
+                    Arguments[1],
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var depth)
+                || depth < 1)
+            {
+                throw new FormatException("go depth requires a positive decimal integer.");
+            }
+
+            return SearchLimits.ForDepth(depth);
+        }
+
+        if (Arguments[0] == "movetime")
+        {
+            if (!int.TryParse(
+                    Arguments[1],
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var milliseconds)
+                || milliseconds < 1)
+            {
+                throw new FormatException("go movetime requires a positive decimal integer.");
+            }
+
+            return SearchLimits.ForMoveTime(TimeSpan.FromMilliseconds(milliseconds));
+        }
+
+        throw new FormatException("Unknown or unsupported go limit.");
     }
 }
 

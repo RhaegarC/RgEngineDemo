@@ -6,6 +6,26 @@ namespace EngineDemo.Uci.Tests;
 /// <summary>Tests UCI handshake and readiness responses.</summary>
 public sealed class UciProtocolTests
 {
+    /// <summary>Malformed go limits are diagnosed without protocol output or state changes.</summary>
+    [Theory]
+    [InlineData("go")]
+    [InlineData("go depth 0")]
+    [InlineData("go depth 4 infinite")]
+    [InlineData("go nodes 10")]
+    public void Handle_GoMalformedLimitWritesDiagnosticOnly(string text)
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+        var originalFen = FenSerializer.Serialize(handler.CurrentPosition);
+
+        handler.Handle(UciCommandTokenizer.Parse(text)!);
+
+        Assert.Equal(originalFen, FenSerializer.Serialize(handler.CurrentPosition));
+        Assert.NotEqual(string.Empty, diagnostics.ToString());
+        Assert.Equal(string.Empty, protocol.ToString());
+    }
     /// <summary>An unknown option is diagnosed on stderr and leaves the position unchanged.</summary>
     [Fact]
     public void Handle_SetOptionUnknownNamePreservesEngineState()

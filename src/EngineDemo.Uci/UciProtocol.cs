@@ -38,8 +38,25 @@ public sealed class UciProtocol
             case "setoption":
                 HandleSetOption(command.Arguments);
                 break;
+            case "go":
+                HandleGo(command.Arguments);
+                break;
             case "quit":
                 break;
+        }
+    }
+
+    private void HandleGo(IReadOnlyList<string> arguments)
+    {
+        try
+        {
+            UciGoArguments.Parse(arguments).ParseSearchLimits();
+        }
+        catch (Exception exception) when (
+            exception is FormatException
+            || exception is ArgumentException)
+        {
+            _output.WriteDiagnostic(exception.Message);
         }
     }
 

@@ -1,4 +1,5 @@
 using EngineDemo.Uci;
+using EngineDemo.Core.Search;
 
 namespace EngineDemo.Uci.Tests;
 
@@ -83,6 +84,57 @@ public sealed class UciCommandTokenizerTests
         Assert.Equal(
             ["wtime", "300000", "btime", "290000", "winc", "200", "searchmoves", "e2e4", "d2d4"],
             parsed.Arguments);
+    }
+
+    [Theory]
+    [InlineData("depth 8", SearchLimitType.Depth, 8)]
+    [InlineData("movetime 250", SearchLimitType.MoveTime, 250)]
+    public void ParseGoLimitArguments_ReturnsSupportedLimit(
+        string text,
+        SearchLimitType expectedType,
+        int expectedValue)
+    {
+        var command = UciCommandTokenizer.Parse("go " + text)!;
+        var parsed = UciGoArguments.Parse(command.Arguments);
+        var limits = parsed.ParseSearchLimits();
+
+        Assert.Equal(expectedType, limits.Type);
+        if (expectedType == SearchLimitType.Depth)
+        {
+            Assert.Equal(expectedValue, limits.Depth);
+        }
+        else
+        {
+            Assert.Equal(TimeSpan.FromMilliseconds(expectedValue), limits.MoveTime);
+        }
+    }
+
+    [Fact]
+    public void ParseGoLimitArguments_ReturnsInfiniteLimit()
+    {
+        var command = UciCommandTokenizer.Parse("go infinite")!;
+        var limits = UciGoArguments.Parse(command.Arguments).ParseSearchLimits();
+
+        Assert.True(limits.IsInfinite);
+        Assert.Equal(SearchLimitType.Infinite, limits.Type);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("depth")]
+    [InlineData("depth 0")]
+    [InlineData("movetime")]
+    [InlineData("movetime nope")]
+    [InlineData("depth 4 infinite")]
+    [InlineData("infinite movetime 100")]
+    [InlineData("nodes 10")]
+    public void ParseGoLimitArguments_RejectsMalformedOrUnsupportedLimits(string text)
+    {
+        var command = UciCommandTokenizer.Parse(
+            text.Length == 0 ? "go" : "go " + text)!;
+
+        Assert.Throws<FormatException>(() =>
+            UciGoArguments.Parse(command.Arguments).ParseSearchLimits());
     }
 
     /// <summary>Setoption parsing separates an optional value from the option name.</summary>

@@ -84,4 +84,22 @@ public sealed class IterativeDeepeningSearchTests
         Assert.Equal(result.BestMove, result.PrincipalVariation[0]);
         Assert.Equal(2, result.CompletedDepth);
     }
+
+    [Fact]
+    public void Search_PreCanceledInfiniteLimitReturnsLegalFallback()
+    {
+        var position = PositionFactory.CreateStandardInitialPosition();
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        var result = IterativeDeepeningSearch.Search(
+            position,
+            SearchLimits.Infinite(),
+            cancellation.Token);
+
+        Assert.NotNull(result.BestMove);
+        Assert.True(result.BestMove.Value.IsValid);
+        Assert.Equal(0, result.CompletedDepth);
+        Assert.Equal(result.BestMove, result.PrincipalVariation[0]);
+    }
 }
