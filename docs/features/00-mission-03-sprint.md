@@ -18,7 +18,7 @@ Deliver the first usable single-threaded chess engine. At the end of this sprint
 - [x] [Feature 23 — Options and diagnostics](archive/sprint-03/23-options-and-diagnostics.md): `setoption` syntax validation and stderr diagnostics for unsupported options.
 - [x] [Feature 24 — Process lifecycle test harness](archive/sprint-03/24-process-lifecycle-test-harness.md): clean `quit` handling and child-process tests with redirected standard streams.
 - [x] [Feature 25 — Search contracts](archive/sprint-03/25-search-contracts.md): immutable `SearchLimits` and `SearchResult`; keep Core independent of UCI formatting and console I/O.
-- [ ] [Feature 26 — Material evaluation and root fallback](26-material-evaluation-and-root-fallback.md): side-to-move-relative material evaluation and deterministic one-ply root search.
+- [x] [Feature 26 — Material evaluation and root fallback](archive/sprint-03/26-material-evaluation-and-root-fallback.md): side-to-move-relative material evaluation and deterministic one-ply root search.
 - [ ] [Feature 27 — Iterative-deepening alpha-beta](27-iterative-deepening-alpha-beta.md): negamax alpha-beta with bounded reusable per-ply storage and maximum-ply exhaustion.
 - [ ] [Feature 28 — Initial search limits](28-initial-search-limits.md): `go depth`, `go movetime`, and `go infinite` with monotonic time and last-completed-iteration fallback.
 - [ ] [Feature 29 — Active search lifecycle](29-active-search-lifecycle.md): responsive readiness and cancellation, replacement-command isolation, and exactly one terminal `bestmove`.

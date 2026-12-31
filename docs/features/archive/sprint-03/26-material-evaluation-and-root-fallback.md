@@ -1,6 +1,6 @@
 # Feature 26 — Material evaluation and root fallback
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
