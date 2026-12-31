@@ -1,6 +1,6 @@
 # Feature 15 — Castling
 
-**Status:** Planned
+**Status:** In progress
 
 **Depends on:** [Feature 12 — Ordinary move application](../archive/sprint-02/12-ordinary-move-application.md), [Feature 14 — Legal move filtering](14-legal-move-filtering.md)
 

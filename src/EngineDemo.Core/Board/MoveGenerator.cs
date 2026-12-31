@@ -15,7 +15,16 @@ public static class MoveGenerator
         for (var index = 0; index < pseudoLegalCount; index++)
         {
             var move = pseudoLegalMoves[index];
-            var undoState = position.MakeMove(move);
+            UndoState undoState;
+            try
+            {
+                undoState = position.MakeMove(move);
+            }
+            catch (InvalidOperationException) when (
+                (move.Flags & (MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
+            {
+                continue;
+            }
             var king = movingColor == Color.White
                 ? position.Pieces.WhiteKing
                 : position.Pieces.BlackKing;
@@ -140,6 +149,7 @@ public static class MoveGenerator
             occupied,
             destination,
             ref moveCount);
+        GenerateCastlingMoves(position, destination, ref moveCount);
 
         return moveCount;
     }
@@ -237,6 +247,99 @@ public static class MoveGenerator
                 var flags = (enemyOccupancy & toMask) != 0 ? MoveFlags.Capture : MoveFlags.None;
                 AddMove(destination, ref moveCount, new Move(from, new Square(toIndex), flags: flags));
             }
+        }
+    }
+
+    private static void GenerateCastlingMoves(
+        Position position,
+        Span<Move> destination,
+        ref int moveCount)
+    {
+        var color = position.SideToMove;
+        var kingSquare = color == Color.White ? Square.Parse("e1") : Square.Parse("e8");
+        var king = color == Color.White ? position.Pieces.WhiteKing : position.Pieces.BlackKing;
+        var rooks = color == Color.White ? position.Pieces.WhiteRooks : position.Pieces.BlackRooks;
+        var occupied = position.TotalOccupancy;
+
+        if (!Bitboard.IsSet(king, kingSquare))
+        {
+            return;
+        }
+
+        if (color == Color.White)
+        {
+            AddCastle(
+                position.CastlingRights,
+                CastlingRights.WhiteKingSide,
+                rooks,
+                Square.Parse("h1"),
+                1UL << 5 | 1UL << 6,
+                kingSquare,
+                Square.Parse("g1"),
+                MoveFlags.KingSideCastle,
+                occupied,
+                destination,
+                ref moveCount);
+            AddCastle(
+                position.CastlingRights,
+                CastlingRights.WhiteQueenSide,
+                rooks,
+                Square.Parse("a1"),
+                1UL << 1 | 1UL << 2 | 1UL << 3,
+                kingSquare,
+                Square.Parse("c1"),
+                MoveFlags.QueenSideCastle,
+                occupied,
+                destination,
+                ref moveCount);
+        }
+        else
+        {
+            AddCastle(
+                position.CastlingRights,
+                CastlingRights.BlackKingSide,
+                rooks,
+                Square.Parse("h8"),
+                1UL << 61 | 1UL << 62,
+                kingSquare,
+                Square.Parse("g8"),
+                MoveFlags.KingSideCastle,
+                occupied,
+                destination,
+                ref moveCount);
+            AddCastle(
+                position.CastlingRights,
+                CastlingRights.BlackQueenSide,
+                rooks,
+                Square.Parse("a8"),
+                1UL << 57 | 1UL << 58 | 1UL << 59,
+                kingSquare,
+                Square.Parse("c8"),
+                MoveFlags.QueenSideCastle,
+                occupied,
+                destination,
+                ref moveCount);
+        }
+    }
+
+    private static void AddCastle(
+        CastlingRights rights,
+        CastlingRights requiredRight,
+        ulong rooks,
+        Square rookSquare,
+        ulong emptySquares,
+        Square kingSquare,
+        Square kingDestination,
+        MoveFlags flags,
+        ulong occupied,
+        Span<Move> destination,
+        ref int moveCount)
+    {
+        if ((rights & requiredRight) == requiredRight
+            && Bitboard.IsSet(rooks, rookSquare)
+            && (occupied & emptySquares) == 0)
+        {
+            AddMove(destination, ref moveCount, new Move(kingSquare, kingDestination, flags: flags));
         }
     }
 
