@@ -1,6 +1,6 @@
 # Feature 23 — Options and diagnostics
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
