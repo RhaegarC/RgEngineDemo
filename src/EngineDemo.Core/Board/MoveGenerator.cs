@@ -105,6 +105,8 @@ public static class MoveGenerator
             color,
             occupied,
             enemyOccupancy,
+            GetPawns(pieces, color == Color.White ? Color.Black : Color.White),
+            position.EnPassantTarget,
             enemyKing,
             destination,
             ref moveCount);
@@ -159,6 +161,8 @@ public static class MoveGenerator
         Color color,
         ulong occupied,
         ulong enemyOccupancy,
+        ulong enemyPawns,
+        Square? enPassantTarget,
         ulong enemyKing,
         Span<Move> destination,
         ref int moveCount)
@@ -210,6 +214,20 @@ public static class MoveGenerator
                         ? MoveFlags.DoublePawnPush
                         : MoveFlags.None;
                 AddMove(destination, ref moveCount, new Move(from, new Square(toIndex), flags: flags));
+            }
+
+            if (enPassantTarget is { } target
+                && ((AttackGenerator.PawnAttacks(color, from) & (1UL << target.Index)) != 0))
+            {
+                var capturedIndex = target.Index - direction;
+                if ((uint)capturedIndex < 64
+                    && (enemyPawns & (1UL << capturedIndex)) != 0)
+                {
+                    AddMove(
+                        destination,
+                        ref moveCount,
+                        new Move(from, target, flags: MoveFlags.Capture | MoveFlags.EnPassant));
+                }
             }
         }
     }
