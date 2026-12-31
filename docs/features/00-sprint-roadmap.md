@@ -1,6 +1,6 @@
 # RgChess sprint roadmap
 
-**Status:** Sprint 1 complete; Sprints 2–6 planned.
+**Status:** Sprints 1–2 complete; Sprints 3–6 planned.
 
 This index organizes the requirements in [`docs/road-map/`](../road-map/) into six delivery-sized sprints. Each planned sprint has about ten implementation subtasks, a clear mission boundary, and measurable acceptance gates. The subtasks are planning-level work items; implementation details can be refined when a sprint starts.
 
@@ -9,7 +9,7 @@ This index organizes the requirements in [`docs/road-map/`](../road-map/) into s
 | Sprint | Mission | Main outcome | Depends on |
 |---|---|---|---|
 | 1 | [Core foundation and position notation](archive/sprint-01/00-mission-01-sprint.md) | .NET solution, position primitives, initial position, and strict FEN support. | Complete |
-| 2 | [Complete chess rules core](00-mission-02-sprint.md) | Attack detection, reversible moves, legal move generation, perft, and draw rules. | Sprint 1 |
+| 2 | [Complete chess rules core](archive/sprint-02/00-mission-02-sprint.md) | Attack detection, reversible moves, legal move generation, perft, and draw rules. | Sprint 1 — Complete |
 | 3 | [UCI baseline and usable search](00-mission-03-sprint.md) | Reliable protocol host with deterministic search for depth, movetime, and infinite modes. | Sprint 2 |
 | 4 | [Tactical search and transposition table](00-mission-04-sprint.md) | Quiescence, move ordering, mate scores, and safe bounded hash reuse. | Sprint 3 |
 | 5 | [Complete UCI search controls](00-mission-05-sprint.md) | Node/clock limits, search restrictions, pondering, and lifecycle hardening. | Sprint 4 |
