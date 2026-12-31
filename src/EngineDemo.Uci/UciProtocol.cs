@@ -38,6 +38,8 @@ public sealed class UciProtocol
             case "setoption":
                 HandleSetOption(command.Arguments);
                 break;
+            case "quit":
+                break;
         }
     }
 

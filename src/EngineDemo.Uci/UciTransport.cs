@@ -20,6 +20,10 @@ public static class UciTransport
             try
             {
                 dispatch(command);
+                if (command.Command == "quit")
+                {
+                    break;
+                }
             }
             catch (Exception exception)
             {
