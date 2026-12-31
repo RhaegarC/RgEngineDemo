@@ -177,7 +177,26 @@ public sealed class Position : IEquatable<Position>
             ValidateCastlingMove(move, movingPiece);
         }
 
+        var isEnPassant = (move.Flags & MoveFlags.EnPassant) != 0;
         var hasCapturedPiece = TryGetPieceAt(Pieces, move.To, out var destinationPiece);
+        Square? capturedSquare = null;
+        if (isEnPassant)
+        {
+            ValidateEnPassantMove(move, movingPiece);
+            hasCapturedPiece = false;
+            capturedSquare = new Square(
+                move.To.Index - (movingPiece.Color == Color.White ? 8 : -8));
+            if (!TryGetPieceAt(Pieces, capturedSquare.Value, out var capturedPawn)
+                || capturedPawn != new Piece(
+                    movingPiece.Color == Color.White ? Color.Black : Color.White,
+                    PieceType.Pawn))
+            {
+                throw new InvalidOperationException("En-passant must capture a valid enemy pawn.");
+            }
+
+            hasCapturedPiece = true;
+            destinationPiece = capturedPawn;
+        }
         if (hasCapturedPiece && destinationPiece.Color == movingPiece.Color)
         {
             throw new InvalidOperationException("A move cannot capture a piece of the moving side.");
@@ -194,7 +213,7 @@ public sealed class Position : IEquatable<Position>
             throw new InvalidOperationException("Capture flag must match whether the destination contains an enemy piece.");
         }
 
-        if (movingPiece.Type == PieceType.Pawn)
+        if (movingPiece.Type == PieceType.Pawn && !isEnPassant)
         {
             ValidatePawnMove(move, movingPiece.Color, hasCapturedPiece);
         }
@@ -219,7 +238,12 @@ public sealed class Position : IEquatable<Position>
         Square? nextEnPassantTarget = (move.Flags & MoveFlags.DoublePawnPush) != 0
             ? new Square((move.From.Index + move.To.Index) / 2)
             : null;
-        var nextPieces = ApplyMoveToPieces(Pieces, movingPiece, move, hasCapturedPiece ? destinationPiece : null);
+        var nextPieces = ApplyMoveToPieces(
+            Pieces,
+            movingPiece,
+            move,
+            hasCapturedPiece ? destinationPiece : null,
+            capturedSquare);
         var nextHash = PositionHash.Compute(
             nextPieces,
             nextSideToMove,
@@ -227,7 +251,7 @@ public sealed class Position : IEquatable<Position>
             nextEnPassantTarget);
         var undoState = new UndoState(
             hasCapturedPiece ? destinationPiece : null,
-            hasCapturedPiece ? move.To : null,
+            capturedSquare ?? (hasCapturedPiece ? move.To : null),
             SideToMove,
             CastlingRights,
             EnPassantTarget,
@@ -288,9 +312,23 @@ public sealed class Position : IEquatable<Position>
         }
 
         if (isCapture
-            && (undoState.CapturedSquare != move.To
-                || undoState.CapturedPiece!.Value.Color != OppositeColor(undoState.PreviousSideToMove)
+            && (undoState.CapturedPiece!.Value.Color != OppositeColor(undoState.PreviousSideToMove)
                 || undoState.CapturedPiece.Value.Type == PieceType.King))
+        {
+            throw new InvalidOperationException("Undo capture data does not match the move destination.");
+        }
+
+        var isEnPassantUndo = (move.Flags & MoveFlags.EnPassant) != 0;
+        if (isEnPassantUndo
+            && (undoState.CapturedPiece != new Piece(
+                    OppositeColor(undoState.PreviousSideToMove),
+                    PieceType.Pawn)
+                || undoState.CapturedSquare != new Square(
+                    move.To.Index - (undoState.PreviousSideToMove == Color.White ? 8 : -8))))
+        {
+            throw new InvalidOperationException("Undo capture data does not match the en-passant move.");
+        }
+        if (isCapture && !isEnPassantUndo && undoState.CapturedSquare != move.To)
         {
             throw new InvalidOperationException("Undo capture data does not match the move destination.");
         }
@@ -324,6 +362,7 @@ public sealed class Position : IEquatable<Position>
             movingPiece,
             move,
             undoState.CapturedPiece,
+            undoState.CapturedSquare,
             reverse: true);
         var restoredHash = PositionHash.Compute(
             restoredPieces,
@@ -380,10 +419,35 @@ public sealed class Position : IEquatable<Position>
             throw new ArgumentException("Move must be valid.", nameof(move));
         }
 
-        if (move.Promotion.HasValue
-            || (move.Flags & MoveFlags.EnPassant) != 0)
+        if (move.Promotion.HasValue)
         {
-            throw new NotSupportedException("En-passant and promotion moves are not supported yet.");
+            throw new NotSupportedException("Promotion moves are not supported yet.");
+        }
+    }
+
+    private void ValidateEnPassantMove(Move move, Piece movingPawn)
+    {
+        if (movingPawn.Type != PieceType.Pawn)
+        {
+            throw new InvalidOperationException("Only a pawn can make en passant.");
+        }
+
+        if (!EnPassantTarget.HasValue || move.To != EnPassantTarget.Value)
+        {
+            throw new InvalidOperationException("En-passant target is missing or does not match the move.");
+        }
+
+        var direction = movingPawn.Color == Color.White ? 1 : -1;
+        var rankDelta = move.To.Rank - move.From.Rank;
+        var fileDelta = Math.Abs(move.To.File - move.From.File);
+        if (rankDelta != direction || fileDelta != 1)
+        {
+            throw new InvalidOperationException("En-passant must move one pawn rank diagonally.");
+        }
+
+        if (TryGetPieceAt(Pieces, move.To, out _))
+        {
+            throw new InvalidOperationException("The en-passant destination must be empty.");
         }
     }
 
@@ -537,6 +601,7 @@ public sealed class Position : IEquatable<Position>
         Piece movingPiece,
         Move move,
         Piece? capturedPiece,
+        Square? capturedSquare = null,
         bool reverse = false)
     {
         Span<ulong> bitboards = stackalloc ulong[]
@@ -564,7 +629,10 @@ public sealed class Position : IEquatable<Position>
             bitboards[movingPieceIndex] |= fromMask;
             if (capturedPiece.HasValue)
             {
-                bitboards[GetPieceIndex(capturedPiece.Value)] |= toMask;
+                var restoreMask = capturedSquare.HasValue
+                    ? 1UL << capturedSquare.Value.Index
+                    : toMask;
+                bitboards[GetPieceIndex(capturedPiece.Value)] |= restoreMask;
             }
             if (movingPiece.Type == PieceType.King
                 && (move.Flags & (MoveFlags.KingSideCastle | MoveFlags.QueenSideCastle)) != 0)
@@ -583,7 +651,10 @@ public sealed class Position : IEquatable<Position>
             bitboards[movingPieceIndex] &= ~fromMask;
             if (capturedPiece.HasValue)
             {
-                bitboards[GetPieceIndex(capturedPiece.Value)] &= ~toMask;
+                var captureMask = capturedSquare.HasValue
+                    ? 1UL << capturedSquare.Value.Index
+                    : toMask;
+                bitboards[GetPieceIndex(capturedPiece.Value)] &= ~captureMask;
             }
 
             bitboards[movingPieceIndex] |= toMask;

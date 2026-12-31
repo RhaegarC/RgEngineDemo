@@ -422,6 +422,75 @@ public sealed class MoveGeneratorTests
         Assert.Contains(moves, move => move.Flags == MoveFlags.KingSideCastle);
     }
 
+    [Theory]
+    [InlineData(Color.White, "e5", "d5", "d6")]
+    [InlineData(Color.Black, "d4", "e4", "e3")]
+    public void GenerateLegalMoves_GeneratesEnPassantCapture(
+        Color side,
+        string pawnSquare,
+        string enemyPawnSquare,
+        string targetSquare)
+    {
+        var pawn = Square.Parse(pawnSquare);
+        var enemyPawn = Square.Parse(enemyPawnSquare);
+        var target = Square.Parse(targetSquare);
+        var pieces = side == Color.White
+            ? new PieceBitboards(
+                whitePawns: 1UL << pawn.Index,
+                whiteKing: Mask("e1"),
+                blackPawns: 1UL << enemyPawn.Index,
+                blackKing: Mask("e8"))
+            : new PieceBitboards(
+                blackPawns: 1UL << pawn.Index,
+                blackKing: Mask("e8"),
+                whitePawns: 1UL << enemyPawn.Index,
+                whiteKing: Mask("e1"));
+        var position = new Position(
+            pieces,
+            sideToMove: side,
+            enPassantTarget: target);
+
+        var moves = GenerateLegal(position);
+
+        Assert.Contains(moves, move =>
+            move.From == pawn
+            && move.To == target
+            && (move.Flags & MoveFlags.EnPassant) != 0);
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_DoesNotGenerateExpiredOrMissingEnPassantCapture()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whitePawns: Mask("e5"),
+                whiteKing: Mask("e1"),
+                blackPawns: Mask("d5"),
+                blackKing: Mask("e8")),
+            enPassantTarget: null);
+
+        Assert.DoesNotContain(
+            GenerateLegal(position),
+            move => (move.Flags & MoveFlags.EnPassant) != 0);
+    }
+
+    [Fact]
+    public void GenerateLegalMoves_RejectsDiscoveredCheckEnPassantCapture()
+    {
+        var position = new Position(
+            new PieceBitboards(
+                whitePawns: Mask("e5"),
+                whiteKing: Mask("e1"),
+                blackPawns: Mask("d5"),
+                blackRooks: Mask("e8"),
+                blackKing: Mask("h8")),
+            enPassantTarget: Square.Parse("d6"));
+
+        Assert.DoesNotContain(
+            GenerateLegal(position),
+            move => (move.Flags & MoveFlags.EnPassant) != 0);
+    }
+
     [Fact]
     public void GeneratePseudoLegalMoves_RejectsNullPosition()
     {

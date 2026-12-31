@@ -43,6 +43,57 @@ public sealed class PositionMoveTests
     }
 
     [Theory]
+    [InlineData(true, "e5", "d5", "d6")]
+    [InlineData(false, "d4", "e4", "e3")]
+    public void EnPassant_MakeAndUnmakeRemoveAndRestoreCapturedPawn(
+        bool white,
+        string pawnSquare,
+        string enemyPawnSquare,
+        string targetSquare)
+    {
+        var pawn = Square.Parse(pawnSquare);
+        var enemyPawn = Square.Parse(enemyPawnSquare);
+        var target = Square.Parse(targetSquare);
+        var pieces = white
+            ? new PieceBitboards(
+                whitePawns: 1UL << pawn.Index,
+                whiteKing: Mask("e1"),
+                blackPawns: 1UL << enemyPawn.Index,
+                blackKing: Mask("e8"))
+            : new PieceBitboards(
+                blackPawns: 1UL << pawn.Index,
+                blackKing: Mask("e8"),
+                whitePawns: 1UL << enemyPawn.Index,
+                whiteKing: Mask("e1"));
+        var position = CreatePosition(
+            pieces,
+            sideToMove: white ? Color.White : Color.Black,
+            enPassantTarget: target,
+            halfmoveClock: 12,
+            fullmoveNumber: 7);
+        var before = Snapshot(position);
+        var move = new Move(
+            pawn,
+            target,
+            flags: MoveFlags.Capture | MoveFlags.EnPassant);
+
+        var undo = position.MakeMove(move);
+
+        Assert.Null(position.EnPassantTarget);
+        Assert.Equal(0, position.HalfmoveClock);
+        Assert.Equal(new Piece(white ? Color.Black : Color.White, PieceType.Pawn), undo.CapturedPiece);
+        Assert.Equal(enemyPawn, undo.CapturedSquare);
+        Assert.Equal(position.Hash, PositionHash.Compute(position));
+        var remainingPawns = white ? position.Pieces.WhitePawns : position.Pieces.BlackPawns;
+        var capturedPawns = white ? position.Pieces.BlackPawns : position.Pieces.WhitePawns;
+        Assert.Equal(0UL, remainingPawns & (1UL << pawn.Index));
+        Assert.Equal(0UL, capturedPawns & (1UL << enemyPawn.Index));
+
+        position.UnmakeMove(move, undo);
+        AssertMatches(before, position);
+    }
+
+    [Theory]
     [InlineData(Color.White, "e2", "e4", "e3")]
     [InlineData(Color.Black, "e7", "e5", "e6")]
     public void MakeMove_PawnDoublePushSetsEnPassantTargetAndResetsClock(
@@ -290,14 +341,6 @@ public sealed class PositionMoveTests
                 whiteKing: Mask("e1"),
                 blackKing: Mask("e8")));
 
-        AssertRejectedWithoutMutation(
-            position,
-            () => position.MakeMove(
-                new Move(
-                    Square.Parse("e5"),
-                    Square.Parse("d6"),
-                    flags: MoveFlags.Capture | MoveFlags.EnPassant)),
-            typeof(NotSupportedException));
         AssertRejectedWithoutMutation(
             position,
             () => position.MakeMove(
