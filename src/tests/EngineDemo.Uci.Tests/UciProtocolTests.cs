@@ -6,6 +6,54 @@ namespace EngineDemo.Uci.Tests;
 /// <summary>Tests UCI handshake and readiness responses.</summary>
 public sealed class UciProtocolTests
 {
+    /// <summary>An unknown option is diagnosed on stderr and leaves the position unchanged.</summary>
+    [Fact]
+    public void Handle_SetOptionUnknownNamePreservesEngineState()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+        handler.Handle(UciCommandTokenizer.Parse("position startpos moves e2e4")!);
+        var originalFen = FenSerializer.Serialize(handler.CurrentPosition);
+
+        handler.Handle(UciCommandTokenizer.Parse("setoption name Hash value 16")!);
+
+        Assert.Equal(originalFen, FenSerializer.Serialize(handler.CurrentPosition));
+        Assert.Contains("Unknown option", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, protocol.ToString());
+    }
+
+    /// <summary>Missing setoption names are diagnosed without changing engine state.</summary>
+    [Fact]
+    public void Handle_SetOptionMissingNameWritesDiagnostic()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("setoption value 16")!);
+
+        Assert.Contains("name", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, protocol.ToString());
+    }
+
+    /// <summary>A value marker without a value is malformed.</summary>
+    [Fact]
+    public void Handle_SetOptionMissingValueWritesDiagnostic()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("setoption name Hash value")!);
+
+        Assert.Contains("value", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(string.Empty, protocol.ToString());
+    }
+
     private static Position GetCurrentPosition(UciProtocol handler)
     {
         return handler.CurrentPosition;
