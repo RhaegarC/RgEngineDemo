@@ -1,6 +1,6 @@
 # Mission: Sprint 4 — Tactical search and transposition table
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 4
 
