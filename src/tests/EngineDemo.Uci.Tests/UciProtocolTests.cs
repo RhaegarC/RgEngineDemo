@@ -6,6 +6,80 @@ namespace EngineDemo.Uci.Tests;
 /// <summary>Tests UCI handshake and readiness responses.</summary>
 public sealed class UciProtocolTests
 {
+    /// <summary>Stop after a finite search emits exactly one legal bestmove.</summary>
+    [Fact]
+    public async Task Handle_StopAfterDepthSearchEmitsOneTerminalBestmove()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("go depth 1")!);
+        await handler.WaitForActiveSearchAsync();
+        handler.Handle(UciCommandTokenizer.Parse("stop")!);
+
+        var lines = protocol.ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Single(lines);
+        Assert.StartsWith("bestmove ", lines[0], StringComparison.Ordinal);
+        Assert.Equal(1, lines.Count(line => line.StartsWith("bestmove ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Stop cancels an infinite search and emits one fallback bestmove.</summary>
+    [Fact]
+    public void Handle_StopInfiniteSearchEmitsOneFallbackBestmove()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("go infinite")!);
+        handler.Handle(UciCommandTokenizer.Parse("stop")!);
+        handler.Handle(UciCommandTokenizer.Parse("stop")!);
+
+        var lines = protocol.ToString()
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Single(lines);
+        Assert.StartsWith("bestmove ", lines[0], StringComparison.Ordinal);
+        Assert.Equal(string.Empty, diagnostics.ToString());
+    }
+
+    /// <summary>Stop is idempotent and emits at most one bestmove for an active search.</summary>
+    [Fact]
+    public void Handle_StopIsIdempotentWithoutSearch()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("stop")!);
+        handler.Handle(UciCommandTokenizer.Parse("stop")!);
+
+        Assert.Equal(string.Empty, protocol.ToString());
+        Assert.Equal(string.Empty, diagnostics.ToString());
+    }
+
+    /// <summary>Replacement position cancels abandoned work and suppresses stale bestmove output.</summary>
+    [Fact]
+    public void Handle_PositionReplacementSuppressesNoStaleOutput()
+    {
+        using var protocol = new StringWriter();
+        using var diagnostics = new StringWriter();
+        var output = new UciOutput(protocol, diagnostics);
+        var handler = new UciProtocol(output);
+
+        handler.Handle(UciCommandTokenizer.Parse("position startpos moves e2e4")!);
+        handler.Handle(UciCommandTokenizer.Parse("ucinewgame")!);
+
+        Assert.Equal(string.Empty, protocol.ToString());
+        Assert.Equal(string.Empty, diagnostics.ToString());
+        Assert.Equal(
+            FenSerializer.Serialize(PositionFactory.CreateStandardInitialPosition()),
+            FenSerializer.Serialize(handler.CurrentPosition));
+    }
     /// <summary>Malformed go limits are diagnosed without protocol output or state changes.</summary>
     [Theory]
     [InlineData("go")]
