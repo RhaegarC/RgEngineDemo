@@ -1,6 +1,6 @@
 # Feature 14 — Legal move filtering
 
-**Status:** In progress
+**Status:** Archived
 
 **Depends on:** [Feature 10 — Attack generation](../archive/sprint-02/10-attack-generation.md), [Feature 12 — Ordinary move application](../archive/sprint-02/12-ordinary-move-application.md), [Feature 13 — Pseudo-legal move generation](../archive/sprint-02/13-pseudo-legal-move-generation.md)
 
