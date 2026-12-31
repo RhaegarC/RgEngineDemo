@@ -22,7 +22,7 @@ Complete the linked subtasks in dependency order. Each spec defines its own scop
 | [13 — Pseudo-legal move generation](archive/sprint-02/13-pseudo-legal-move-generation.md) | Generate ordinary pawn and piece moves. | 10, 11, 12 | Archived |
 | [14 — Legal move filtering](archive/sprint-02/14-legal-move-filtering.md) | Enforce king safety and classify check, mate, and stalemate. | 10, 12, 13 | Archived |
 | [15 — Castling](archive/sprint-02/15-castling.md) | Implement castling eligibility, move application, and restoration. | 12, 14 | Archived |
-| [16 — En passant](sprint-02/16-en-passant.md) | Implement en-passant state, capture, and discovered-check legality. | 12, 14 | In progress |
+| [16 — En passant](archive/sprint-02/16-en-passant.md) | Implement en-passant state, capture, and discovered-check legality. | 12, 14 | Archived |
 | [17 — Promotion](sprint-02/17-promotion.md) | Implement all promotion choices and promotion captures. | 12, 14 | Planned |
 | [18 — UCI move notation and perft](sprint-02/18-uci-move-notation-and-perft.md) | Parse/format legal moves and pass required perft gates. | 14–17 | Planned |
 | [19 — Game history and draw rules](sprint-02/19-game-history-and-draw-rules.md) | Track normalized repetition identity and resolve draw conditions. | 15–18 | Planned |
