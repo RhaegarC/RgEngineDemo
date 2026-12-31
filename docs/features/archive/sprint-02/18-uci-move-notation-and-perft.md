@@ -1,6 +1,6 @@
 # Feature 18 — UCI move notation and perft
 
-**Status:** In progress
+**Status:** Archived
 
 **Depends on:** [Feature 14 — Legal move filtering](14-legal-move-filtering.md), [Feature 15 — Castling](15-castling.md), [Feature 16 — En passant](16-en-passant.md), [Feature 17 — Promotion](17-promotion.md)
 
