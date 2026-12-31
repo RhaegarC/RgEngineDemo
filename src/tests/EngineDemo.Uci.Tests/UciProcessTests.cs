@@ -37,6 +37,21 @@ public sealed class UciProcessTests
         }
     }
 
+    /// <summary>An infinite search stops promptly and emits exactly one bestmove.</summary>
+    [Fact]
+    public void Process_InfiniteSearchStopEmitsOneBestmove()
+    {
+        var result = UciProcessHarness.Run("go infinite\nstop\nquit\n");
+
+        Assert.True(result.Exited);
+        Assert.Equal(0, result.ExitCode);
+        var lines = result.StandardOutput
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Single(lines);
+        Assert.StartsWith("bestmove ", lines[0], StringComparison.Ordinal);
+        Assert.Equal(string.Empty, result.StandardError);
+    }
+
     private sealed record ProcessResult(
         bool Exited,
         int ExitCode,
