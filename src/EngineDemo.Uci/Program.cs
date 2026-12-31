@@ -5,6 +5,7 @@ internal static class Program
     private static void Main()
     {
         var output = new UciOutput(Console.Out, Console.Error);
-        UciTransport.Run(Console.In, output, static _ => { });
+        var protocol = new UciProtocol(output);
+        UciTransport.Run(Console.In, output, protocol.Handle);
     }
 }
