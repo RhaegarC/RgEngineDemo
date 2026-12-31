@@ -2,6 +2,82 @@ namespace EngineDemo.Core.Board;
 
 public static class MoveGenerator
 {
+    public static int GenerateLegalMoves(Position position, Span<Move> destination)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+
+        Span<Move> pseudoLegalMoves = stackalloc Move[256];
+        var pseudoLegalCount = GeneratePseudoLegalMoves(position, pseudoLegalMoves);
+        var movingColor = position.SideToMove;
+        var attackingColor = movingColor == Color.White ? Color.Black : Color.White;
+        var legalMoveCount = 0;
+
+        for (var index = 0; index < pseudoLegalCount; index++)
+        {
+            var move = pseudoLegalMoves[index];
+            var undoState = position.MakeMove(move);
+            var king = movingColor == Color.White
+                ? position.Pieces.WhiteKing
+                : position.Pieces.BlackKing;
+            var kingSquareIndex = System.Numerics.BitOperations.TrailingZeroCount(king);
+            var leavesKingSafe = !AttackGenerator.IsSquareAttacked(
+                position,
+                new Square(kingSquareIndex),
+                attackingColor);
+            position.UnmakeMove(move, undoState);
+
+            if (!leavesKingSafe)
+            {
+                continue;
+            }
+
+            if (legalMoveCount == destination.Length)
+            {
+                throw new ArgumentException("Destination span is too small for all legal moves.", nameof(destination));
+            }
+
+            destination[legalMoveCount++] = move;
+        }
+
+        return legalMoveCount;
+    }
+
+    public static bool IsInCheck(Position position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+
+        var sideToMove = position.SideToMove;
+        var king = sideToMove == Color.White ? position.Pieces.WhiteKing : position.Pieces.BlackKing;
+        var attackingColor = sideToMove == Color.White ? Color.Black : Color.White;
+        var kingSquare = new Square(System.Numerics.BitOperations.TrailingZeroCount(king));
+
+        return AttackGenerator.IsSquareAttacked(position, kingSquare, attackingColor);
+    }
+
+    public static bool IsCheckmate(Position position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        if (!IsInCheck(position))
+        {
+            return false;
+        }
+
+        Span<Move> legalMoves = stackalloc Move[256];
+        return GenerateLegalMoves(position, legalMoves) == 0;
+    }
+
+    public static bool IsStalemate(Position position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        if (IsInCheck(position))
+        {
+            return false;
+        }
+
+        Span<Move> legalMoves = stackalloc Move[256];
+        return GenerateLegalMoves(position, legalMoves) == 0;
+    }
+
     public static int GeneratePseudoLegalMoves(Position position, Span<Move> destination)
     {
         ArgumentNullException.ThrowIfNull(position);
