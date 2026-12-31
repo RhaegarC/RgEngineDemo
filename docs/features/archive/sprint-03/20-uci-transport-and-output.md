@@ -1,10 +1,10 @@
 # Feature 20 — UCI transport and output
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
-**Depends on:** [Sprint 3 mission](00-mission-03-sprint.md)
+**Depends on:** [Sprint 3 mission](../../00-mission-03-sprint.md)
 
 ## Summary
 

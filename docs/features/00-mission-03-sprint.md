@@ -1,6 +1,6 @@
 # Mission: Sprint 3 — UCI baseline and usable search
 
-**Status:** Planned
+**Status:** In progress
 
 **Sprint:** 3
 
@@ -12,9 +12,9 @@ Deliver the first usable single-threaded chess engine. At the end of this sprint
 
 ## Subtasks
 
-- [ ] [Feature 20 — UCI transport and output](20-uci-transport-and-output.md): line-oriented input, whitespace tokenization, variable-length arguments, and atomic stdout writes.
-- [ ] [Feature 21 — UCI handshake and identity](21-uci-handshake-and-identity.md): `uci`, `isready`, and supported-option declarations without non-protocol stdout.
-- [ ] [Feature 22 — Position command lifecycle](22-position-command-lifecycle.md): `ucinewgame`, `position startpos`, and transactional six-field FEN setup with legal move replay.
+- [x] [Feature 20 — UCI transport and output](archive/sprint-03/20-uci-transport-and-output.md): line-oriented input, whitespace tokenization, variable-length arguments, and atomic stdout writes.
+- [x] [Feature 21 — UCI handshake and identity](archive/sprint-03/21-uci-handshake-and-identity.md): `uci`, `isready`, and supported-option declarations without non-protocol stdout.
+- [x] [Feature 22 — Position command lifecycle](archive/sprint-03/22-position-command-lifecycle.md): `ucinewgame`, `position startpos`, and transactional six-field FEN setup with legal move replay.
 - [ ] [Feature 23 — Options and diagnostics](23-options-and-diagnostics.md): `setoption` syntax validation and stderr diagnostics for unsupported options.
 - [ ] [Feature 24 — Process lifecycle test harness](24-process-lifecycle-test-harness.md): clean `quit` handling and child-process tests with redirected standard streams.
 - [ ] [Feature 25 — Search contracts](25-search-contracts.md): immutable `SearchLimits` and `SearchResult`; keep Core independent of UCI formatting and console I/O.

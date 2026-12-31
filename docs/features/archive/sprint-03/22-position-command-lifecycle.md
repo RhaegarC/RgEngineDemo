@@ -1,10 +1,10 @@
 # Feature 22 — Position command lifecycle
 
-**Status:** Planned
+**Status:** Archived
 
 **Sprint:** 3
 
-**Depends on:** [Feature 20 — UCI transport and output](20-uci-transport-and-output.md), [Sprint 2 complete chess rules](archive/sprint-02/00-mission-02-sprint.md)
+**Depends on:** [Feature 20 — UCI transport and output](20-uci-transport-and-output.md), [Sprint 2 complete chess rules](../../archive/sprint-02/00-mission-02-sprint.md)
 
 ## Summary
 
