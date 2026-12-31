@@ -75,6 +75,7 @@ public sealed class Position : IEquatable<Position>
 
     private readonly List<ulong> _positionHistory;
     private readonly ReadOnlyCollection<ulong> _positionHistoryView;
+    private readonly List<ulong> _repetitionHistory;
 
     public Position(
         PieceBitboards pieces,
@@ -131,6 +132,10 @@ public sealed class Position : IEquatable<Position>
         Hash = PositionHash.Compute(pieces, sideToMove, castlingRights, enPassantTarget);
         _positionHistory = new List<ulong> { Hash };
         _positionHistoryView = _positionHistory.AsReadOnly();
+        _repetitionHistory = new List<ulong>();
+        var initialNormalizedTarget = GetNormalizedEnPassantTarget();
+        _repetitionHistory.Add(
+            PositionHash.Compute(pieces, sideToMove, castlingRights, initialNormalizedTarget));
     }
 
     public PieceBitboards Pieces { get; private set; }
@@ -154,6 +159,138 @@ public sealed class Position : IEquatable<Position>
     public ulong TotalOccupancy { get; private set; }
 
     public IReadOnlyList<ulong> PositionHistory => _positionHistoryView;
+
+    public ulong GetNormalizedRepetitionKey()
+    {
+        return PositionHash.Compute(
+            Pieces,
+            SideToMove,
+            CastlingRights,
+            GetNormalizedEnPassantTarget());
+    }
+
+    public int GetRepetitionCount()
+    {
+        var key = GetNormalizedRepetitionKey();
+        var count = 0;
+        foreach (var historyKey in _repetitionHistory)
+        {
+            if (historyKey == key)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    public bool IsFiftyMoveDraw() => HalfmoveClock >= 100;
+
+    public bool IsAutomatic75MoveDraw() => HalfmoveClock >= 150;
+
+    public bool IsInsufficientMaterial()
+    {
+        if (Pieces.WhitePawns != 0 || Pieces.BlackPawns != 0
+            || Pieces.WhiteRooks != 0 || Pieces.BlackRooks != 0
+            || Pieces.WhiteQueens != 0 || Pieces.BlackQueens != 0)
+        {
+            return false;
+        }
+
+        var whiteMinorCount = BitOperations.PopCount(Pieces.WhiteKnights) + BitOperations.PopCount(Pieces.WhiteBishops);
+        var blackMinorCount = BitOperations.PopCount(Pieces.BlackKnights) + BitOperations.PopCount(Pieces.BlackBishops);
+
+        if (whiteMinorCount == 0 && blackMinorCount == 0)
+        {
+            return true;
+        }
+
+        if (whiteMinorCount == 1 && blackMinorCount == 0
+            && Pieces.WhiteKnights != 0 ^ Pieces.WhiteBishops != 0)
+        {
+            return true;
+        }
+
+        if (blackMinorCount == 1 && whiteMinorCount == 0
+            && Pieces.BlackKnights != 0 ^ Pieces.BlackBishops != 0)
+        {
+            return true;
+        }
+
+        if (Pieces.WhiteKnights == 0 && Pieces.BlackKnights == 0
+            && whiteMinorCount == 1 && blackMinorCount == 1)
+        {
+            var whiteBishopSquare = BitOperations.TrailingZeroCount(Pieces.WhiteBishops);
+            var blackBishopSquare = BitOperations.TrailingZeroCount(Pieces.BlackBishops);
+            return ((whiteBishopSquare % 8 + whiteBishopSquare / 8) & 1)
+                == ((blackBishopSquare % 8 + blackBishopSquare / 8) & 1);
+        }
+
+        return false;
+    }
+
+    public GameResult GetGameResult()
+    {
+        if (MoveGenerator.IsCheckmate(this))
+        {
+            return GameResult.Checkmate;
+        }
+
+        if (IsAutomatic75MoveDraw() || GetRepetitionCount() >= 5 || IsInsufficientMaterial())
+        {
+            return GameResult.Draw;
+        }
+
+        if (IsFiftyMoveDraw() || GetRepetitionCount() >= 3)
+        {
+            return GameResult.Draw;
+        }
+
+        if (MoveGenerator.IsStalemate(this))
+        {
+            return GameResult.Stalemate;
+        }
+
+        return GameResult.Ongoing;
+    }
+
+    private Square? GetNormalizedEnPassantTarget()
+    {
+        if (!EnPassantTarget.HasValue)
+        {
+            return null;
+        }
+
+        Span<Move> pseudoMoves = stackalloc Move[256];
+        var moveCount = MoveGenerator.GeneratePseudoLegalMoves(this, pseudoMoves);
+        for (var index = 0; index < moveCount; index++)
+        {
+            var move = pseudoMoves[index];
+            if ((move.Flags & MoveFlags.EnPassant) == 0
+                || move.To != EnPassantTarget)
+            {
+                continue;
+            }
+
+            var undo = MakeMove(move);
+            var movingColor = undo.PreviousSideToMove;
+            var king = movingColor == Color.White ? Pieces.WhiteKing : Pieces.BlackKing;
+            var kingSquareIndex = BitOperations.TrailingZeroCount(king);
+            var attackingColor = movingColor == Color.White ? Color.Black : Color.White;
+            var kingIsSafe = !AttackGenerator.IsSquareAttacked(
+                this,
+                new Square(kingSquareIndex),
+                attackingColor);
+            UnmakeMove(move, undo);
+
+            if (kingIsSafe)
+            {
+                return EnPassantTarget;
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Applies an ordinary move. Piece geometry and king safety are not checked here.
@@ -268,6 +405,7 @@ public sealed class Position : IEquatable<Position>
         FullmoveNumber = nextFullmoveNumber;
         Hash = nextHash;
         UpdateOccupancies(nextPieces);
+        _repetitionHistory.Add(GetNormalizedRepetitionKey());
 
         return undoState;
     }
@@ -389,6 +527,7 @@ public sealed class Position : IEquatable<Position>
         }
 
         _positionHistory.RemoveAt(_positionHistory.Count - 1);
+        _repetitionHistory.RemoveAt(_repetitionHistory.Count - 1);
         Pieces = restoredPieces;
         SideToMove = undoState.PreviousSideToMove;
         CastlingRights = undoState.PreviousCastlingRights;
